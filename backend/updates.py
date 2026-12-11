@@ -292,11 +292,23 @@ def overview():
                 "tailscale": ts.result(), "weather": wx.result(), "update": up.result(), "version": VERSION}
 
 
+_install_lock = threading.Lock()
+
+
 def update_install():
     """Pull the newest version and start Matinee again; an error code if it cannot be had (nothing changed then).
     On the TV computer the checkout is set to the newest version whatever happened (a history rewritten, which a
     pull would refuse every night from then on), as deploy/nightly-update does, and the new version is on probation;
     a Mac's working copy is only fast-forwarded."""
+    if not _install_lock.acquire(blocking=False):
+        return "pull"
+    try:
+        return _update_install()
+    finally:
+        _install_lock.release()
+
+
+def _update_install():
     before = git_head()
     if RELEASE:
         try:

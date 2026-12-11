@@ -5,6 +5,7 @@ import os
 import re
 import threading
 import time
+import urllib.parse
 from datetime import datetime
 
 from . import age_limit
@@ -70,7 +71,7 @@ def own_build():
                   "&EnableImageTypes=Primary&EnableUserData=false")["Items"] if series else []
     # an episode of a series kept: above the limit only with a rating of its own
     episodes = [e for e in episodes if limit is None or (age_limit.rating_age(e.get("OfficialRating")) or 0) <= limit]
-    picture = lambda x, kind: f"/jf/Items/{x['Id']}/Images/{kind}?maxWidth=960&quality=90"
+    picture = lambda x, kind: f"/jf/Items/{urllib.parse.quote(str(x['Id']), safe='')}/Images/{kind}?maxWidth=960&quality=90"
     seconds = lambda x: (x.get("RunTimeTicks") or 0) / TICKS
     movies = [{"jf": x["Id"], "title": x.get("Name") or "", "sub": str(x.get("ProductionYear") or ""),
                "about": (x.get("Overview") or "")[:600], "seconds": seconds(x), "year": x.get("ProductionYear"),
@@ -229,7 +230,7 @@ def own_warm_loop():
             own_channels()
         except Exception as e:  # any: an answer of another shape must not end the making ahead for good
             log_net(f"One's own channels not made ahead: {e!r}", e)
-        time.sleep(OWN_KEEP - 300)
+        time.sleep(OWN_KEEP + 5)
 
 
 def tv_off_ok(ids):

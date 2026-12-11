@@ -146,8 +146,10 @@ class Player(Tracks):
             return False
         try:
             m = Mpv(self.sock)
-            m.command(*command)
-            m.sock.close()
+            try:
+                m.command(*command)
+            finally:
+                m.sock.close()
         except OSError:
             return False
         return True
@@ -178,8 +180,10 @@ class Player(Tracks):
             return
         try:
             m = Mpv(self.sock)
-            m.command("show-text", osd_text(text), int(seconds * 1000))
-            m.sock.close()
+            try:
+                m.command("show-text", osd_text(text), int(seconds * 1000))
+            finally:
+                m.sock.close()
         except OSError:
             pass
 
@@ -215,8 +219,10 @@ class Player(Tracks):
                 return
             try:
                 m = Mpv(sock_path)
-                m.command("set_property", "user-data/kino/handoff", [{"id": d["id"], "name": d["name"]} for d in targets])
-                m.sock.close()
+                try:
+                    m.command("set_property", "user-data/kino/handoff", [{"id": d["id"], "name": d["name"]} for d in targets])
+                finally:
+                    m.sock.close()
             except OSError:
                 pass
         self.handoff_to = None

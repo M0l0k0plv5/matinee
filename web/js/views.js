@@ -410,7 +410,9 @@ const views = {
   // above them the shelf of the focused one. Music and audiobooks are there before they are set up: their tile then
   // leads to their settings. Podcasts only once a Podfetch is set up (in the settings), not to crowd the dock.
   async menu(args, focusKey) {
+    const gen = renderGen;
     await Promise.all([musicSession(), bookSession(), podSession()]);
+    if (gen !== renderGen) return;
     const tiles = [{ Id: "next", Name: t("upNext"), Type: "UpNext" }, { Id: "jellyfin", Name: partName("jellyfin"), Type: "Jellyfin" },
       // with the simple settings only what is set up: their setup is not reachable there
       ...(!SIMPLE || ndSession?.configured ? [{ Id: "music", Name: partName("music"), Type: "Music" }] : []),
@@ -518,7 +520,7 @@ const views = {
     const genres = genreCache.get(id);
 
     const chip = (opt, val, label, on) =>
-      `<div class="chip f${on ? " sel" : ""}" tabindex="-1" data-k="opt-${opt}-${val}" data-action="libopt" data-opt="${opt}" data-val="${val}">${esc(label)}</div>`;
+      `<div class="chip f${on ? " sel" : ""}" tabindex="-1" data-k="opt-${esc(opt)}-${esc(val)}" data-action="libopt" data-opt="${esc(opt)}" data-val="${esc(val)}">${esc(label)}</div>`;
     const sorts = SORTS.map(([v, l]) => chip("sort", v, t(l), sort === v)).join("");
     const filters = chip("unplayed", "", t("all"), !unplayed) + chip("unplayed", "1", t("unwatched"), unplayed);
     const genreChips = genres.Items.length
@@ -527,7 +529,7 @@ const views = {
       + (genreChips ? `<section class="row bar"><div class="strip">${genreChips}</div></section>` : "");
     const grid = res.Items.length ? `<div class="grid library-grid">${res.Items.map((it) => card(it)).join("")}</div>`
       : `<div class="hint">${t("nothingFound")}</div>`;
-    view.innerHTML = `<div class="grid-page">${kicker(partName("jellyfin"))}<h1>${esc(name)} <span class="count">${res.TotalRecordCount ?? res.Items.length}</span></h1>${bar}${grid}</div>`;
+    view.innerHTML = `<div class="grid-page">${kicker(partName("jellyfin"))}<h1>${esc(name)} <span class="count">${esc(res.TotalRecordCount ?? res.Items.length)}</span></h1>${bar}${grid}</div>`;
     // the focus on the first title, not on the sorting above (Back from a title or a chip keeps its own)
     view.querySelector(".grid .card")?.setAttribute("data-autofocus", "");
     const first = res.Items.find((i) => i.BackdropImageTags?.length);

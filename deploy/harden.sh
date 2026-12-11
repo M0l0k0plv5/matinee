@@ -1,7 +1,7 @@
 #!/bin/sh
 # Optional, for the thin client: so that turning it off any time, an update gone wrong or a hang does not leave a
 # TV that no longer works. Run as a normal user from the Matinee directory: ./deploy/harden.sh
-# Arch Linux, Debian, Fedora and openSUSE (Tumbleweed, Slowroll):
+# Arch Linux, Debian, Fedora and openSUSE (Tumbleweed, Slowroll, Leap 16):
 # - a snapshot before and after every update: a bad update is undone by starting the snapshot from before it in the
 #   GRUB menu (hold Esc while it starts). Arch: snap-pac, with snapper's "root" config; openSUSE does this by itself
 #   (snapper with zypper's plugin, on btrfs), which is only checked here. Debian and Fedora get none: their GRUB cannot
@@ -59,7 +59,11 @@ printf '[Journal]\nSystemMaxUse=200M\n' | sudo tee /etc/systemd/journald.conf.d/
 sudo systemctl restart systemd-journald
 
 echo "==> Weekly: trim the SSD; no old packages kept"
-sudo systemctl enable --now fstrim.timer
+if systemctl list-unit-files fstrim.timer 2>/dev/null | grep -q fstrim.timer; then
+  sudo systemctl enable --now fstrim.timer
+else
+  echo "   (fstrim.timer not installed here: skipped)"
+fi
 case $OS in
   arch) sudo systemctl enable --now paccache.timer;;
   debian)

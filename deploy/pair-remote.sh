@@ -11,7 +11,7 @@ if [ "${1:-}" = xbox ]; then
   HINT="hold the pair button on top until the Xbox button flashes fast"
 else
   WHAT=remote
-  MATCH='remote|fire ?tv|amazon|aftv'  # Fire TV remotes call themselves "Amazon Fire TV Remote" or similar
+  MATCH='remote|fire ?tv|aftv'  # Fire TV remotes call themselves "Amazon Fire TV Remote" or similar (not Amazon Echo speakers)
   HINT="hold Home for 10 seconds now if you have not"
 fi
 command -v bluetoothctl >/dev/null || { echo "bluetoothctl missing: run ./deploy/install.sh first" >&2; exit 1; }
@@ -46,8 +46,9 @@ echo "==> Pairing $DEV"
 # bluetoothctl registers its agent only for commands on stdin, not for one given: without it a device that asks to
 # confirm the pairing (an Xbox controller) fails. Its question answered yes, as it is the device you just said is
 # yours; pairable first, otherwise no key is kept, and the device is gone after a restart
-{ sleep 2; echo "pairable on"; echo "pair $MAC"; sleep 6; echo yes; sleep 10; echo quit; } \
+{ sleep 2; echo "pairable on"; echo "pair $MAC"; sleep 6; echo yes; sleep 10; echo "pairable off"; echo quit; } \
   | sudo bluetoothctl --agent NoInputNoOutput >/dev/null 2>&1 || true
+sudo bluetoothctl pairable off >/dev/null 2>&1 || true
 sudo bluetoothctl info "$MAC" | grep -q 'Paired: yes' || {
   echo "!! Pairing failed. Put the $WHAT in pairing mode again and run this once more." >&2
   exit 1

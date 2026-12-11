@@ -263,12 +263,24 @@ const SUGGEST = {
 };
 // Kept with the page (its args, so in the stack too): Back, or the words deleted again, shows the same ones, and the
 // focus goes back onto the one it was on; a search opened anew chooses again
+function snapshotSuggested(html) {
+  const items = {};
+  for (const m of html.matchAll(/data-r="(\d+)"/g)) items[m[1]] = reg[m[1]];
+  return { html, items };
+}
+function restoreSuggested(saved) {
+  const map = new Map();
+  return saved.html.replace(/data-r="(\d+)"/g, (_, n) => {
+    if (!map.has(n)) map.set(n, reg.push(saved.items[n]) - 1);
+    return `data-r="${map.get(n)}"`;
+  });
+}
 async function searchSuggestions(box, hint) {
   const here = current.name, run = ++suggestRun, entry = current;
-  if (entry.args?.suggested) return void (box.innerHTML = entry.args.suggested);
+  if (entry.args?.suggested) return void (box.innerHTML = restoreSuggested(entry.args.suggested));
   box.innerHTML = `<div class="hint">${hint}</div>`;
   const still = () => run === suggestRun && current === entry && !(current.args?.q || "").trim();
-  const keep = () => { entry.args = { ...entry.args, suggested: box.innerHTML }; };
+  const keep = () => { entry.args = { ...entry.args, suggested: snapshotSuggested(box.innerHTML) }; };
   if (here === "allsearch") { // a few of each app set up, in the dock's order, each under its name as it comes
     const parts = [USER && ["jellyfin", "search"], ndSession?.configured && ["music", "musicsearch"],
       absState?.configured && ["books", "booksearch"], pfState?.configured && ["podcasts", "podsearch"]].filter(Boolean);

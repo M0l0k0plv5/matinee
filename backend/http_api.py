@@ -2,6 +2,7 @@
 import hmac
 import http.cookies
 import json
+import math
 import queue
 import re
 import subprocess
@@ -286,8 +287,10 @@ class Handler(BaseHTTPRequestHandler):
             # Matinee's own script files run, so text from a server or a video's title slipped into the page as HTML
             # could not reach the backend with the page's rights
             headers += [("Set-Cookie", f"kino={UI_SECRET}; HttpOnly; SameSite=Strict; Path=/"),
-                        ("Content-Security-Policy", "script-src 'self'; object-src 'none'; base-uri 'none'; "
-                                                    "frame-ancestors 'none'"), ("X-Frame-Options", "DENY")]
+                        ("Content-Security-Policy", "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; "
+                                                    "img-src 'self' data: https:; connect-src 'self' https:; object-src 'none'; "
+                                                    "base-uri 'none'; frame-ancestors 'none'; form-action 'none'"),
+                        ("X-Frame-Options", "DENY")]
         self.send(200, body, ctype + ("; charset=utf-8" if ctype.startswith("text") else ""), headers)
 
     def do_POST(self):
@@ -476,7 +479,11 @@ class Handler(BaseHTTPRequestHandler):
                     return self.send(500, json.dumps({"error": str(e)}).encode())
                 return self.send(200, json.dumps({"joined": joined}).encode())
             try:
-                music.play(songs, int(body.get("start", 0)) % len(songs))
+                start = int(body.get("start") or 0)
+            except (ValueError, TypeError):
+                return self.send(400, b"{}")
+            try:
+                music.play(songs, start % len(songs))
             except (OSError, ValueError, NavidromeError) as e:
                 return self.send(500, json.dumps({"error": str(e)}).encode())
             return self.send(200, b"{}")
@@ -485,7 +492,10 @@ class Handler(BaseHTTPRequestHandler):
                 return self.send(400, b"{}")
             try:
                 at = body.get("at")
-                music.play([abs_book(body["id"], None if at is None else max(0.0, float(at)))])
+                pos = None if at is None else float(at)
+                if pos is not None and not math.isfinite(pos):
+                    return self.send(400, b"{}")
+                music.play([abs_book(body["id"], None if pos is None else max(0.0, pos))])
             except AbsError as e:
                 return self.send(503, json.dumps({"error": str(e)}).encode())
             except (LookupError, ValueError, TypeError) as e:
@@ -498,7 +508,10 @@ class Handler(BaseHTTPRequestHandler):
                 return self.send(400, b"{}")
             try:
                 at = body.get("at")
-                music.play([pf_play(body["id"], None if at is None else max(0.0, float(at)))])
+                pos = None if at is None else float(at)
+                if pos is not None and not math.isfinite(pos):
+                    return self.send(400, b"{}")
+                music.play([pf_play(body["id"], None if pos is None else max(0.0, pos))])
             except PfError as e:
                 return self.send(503, json.dumps({"error": str(e)}).encode())
             except (LookupError, ValueError, TypeError) as e:
@@ -650,8 +663,11 @@ class Handler(BaseHTTPRequestHandler):
             except ValueError as e:
                 return self.send(400, json.dumps({"error": str(e)}).encode())
             return self.send(200, b"{}")
-        if self.path in ("/favorite", "/played") and not re.fullmatch(r"[\w-]+", str(body.get("itemId", ""))):
-            return self.send(400, b"{}")  # it goes into a Jellyfin path
+        if self.path in ("/favorite", "/played"):
+            if not ready.is_set():
+                return self.send(503, json.dumps(jellyfin_api.login_error or {"error": "connecting"}).encode())
+            if not re.fullmatch(r"[\w-]+", str(body.get("itemId", ""))):
+                return self.send(400, b"{}")  # it goes into a Jellyfin path
         if self.path == "/favorite":
             try:
                 jf(f"/UserFavoriteItems/{body['itemId']}?userId={state['user_id']}", "POST" if body.get("on") else "DELETE")
@@ -736,7 +752,7 @@ class Handler(BaseHTTPRequestHandler):
             if m.group(1) == "podcast":
                 return self.send(200, json.dumps(pf_podcast_page(m.group(2))).encode(), "application/json", [("Cache-Control", "no-store")])
             ctype, data = pf_cover(m.group(2))  # kept by Chromium for a week, as the other covers
-            return self.send(200, data, ctype, [("Cache-Control", "max-age=604800")])
+            return self.send(200, data, ctype, [("Cache-Control", "max-age=604800"), *PROXIED])
         except PfError as e:
             return self.send(503, json.dumps({"error": str(e)}).encode())
         except LookupError:
@@ -759,24 +775,26 @@ class Handler(BaseHTTPRequestHandler):
     def proxy(self):
         if not ready.is_set():  # e.g. signed out: the UI goes back to its start screen
             return self.send(503, json.dumps(jellyfin_api.login_error or {"error": "connecting"}).encode())
-        if not JF_PATHS.fullmatch(urllib.parse.urlsplit(self.path[3:]).path):
+        u = urllib.parse.urlsplit(self.path[3:])
+        if u.scheme or u.netloc or u.fragment or not JF_PATHS.fullmatch(u.path):
             return self.send(403, b"{}")
+        clean = u.path + (f"?{u.query}" if u.query else "")
         try:
-            resp = jf(self.path[3:], raw=True)
+            resp = jf(clean, raw=True)
         except urllib.error.HTTPError as e:
             # the page takes 503 and 401 for "signed out" and asks /session again: Jellyfin's own (starting, behind a
             # proxy being restarted) while still signed in would have it ask again and again, at once
             code = 502 if e.code in (401, 503) and ready.is_set() else e.code
             return self.send(code, e.read(), e.headers.get("Content-Type", "text/plain"), PROXIED)
         except Exception as e:
-            log_failure(self.path.split("?")[0], e)
+            log_failure(u.path, e)
             return self.send(502, str(e).encode(), "text/plain")
-        is_image = "/Images/" in self.path
+        is_image = "/Images/" in u.path
         cache = [("Cache-Control", "max-age=604800")] if is_image else [("Cache-Control", "no-store")]
         ctype = resp.headers.get("Content-Type", "application/json")
         body = resp.read()
         if not is_image and "json" in ctype:
-            body = resume_with_early(self.path[3:], body)  # which may add titles: the age limit after it
+            body = resume_with_early(clean, body)  # which may add titles: the age limit after it
             if age_limit() is not None and body:
                 # above the age limit: left out of lists, and an item's own page not shown
                 try:

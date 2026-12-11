@@ -123,7 +123,7 @@ Object.assign(views, {
 
   async album({ id }) {
     const al = (await nd("getAlbum", { id })).album;
-    musicDetail(al, al.song ?? [], [al.artist && `<b>${esc(al.artist)}</b>`, al.year],
+    musicDetail(al, al.song ?? [], [al.artist && `<b>${esc(al.artist)}</b>`, al.year && esc(al.year)],
       starButton("album", al) + (al.artistId ? `<button class="btn f" data-k="toartist" data-action="toartist" data-id="${esc(al.artistId)}">${ICON_ARTIST}${t("toArtist")}</button>` : ""));
     const gen = renderGen; // the artist's albums behind it, once asked for
     if (al.artistId) nd("getArtist", { id: al.artistId }).then((r) => {
@@ -410,7 +410,7 @@ function musicDetail(x, songs, meta, more = "", artists = false) {
 
 function trackRows(songs, prefix, artists, playing = -1) {
   return songs.map((s, i) => `<div class="track f${i === playing ? " on" : ""}" tabindex="-1" data-k="${prefix}-${i}" data-action="${prefix === "queue" ? "mqueue" : "mtrack"}" data-i="${i}">
-    <span class="no">${prefix === "queue" ? i + 1 : s.track || i + 1}</span><span class="t">${esc(s.title)}${artists && s.artist ? `<small>${esc(s.artist)}</small>` : ""}</span>
+    <span class="no">${prefix === "queue" ? i + 1 : esc(s.track || i + 1)}</span><span class="t">${esc(s.title)}${artists && s.artist ? `<small>${esc(s.artist)}</small>` : ""}</span>
     <span class="d">${s.duration ? clock(s.duration * TICKS) : ""}</span></div>`).join("");
 }
 
@@ -536,13 +536,13 @@ async function showLyrics(on) {
 
 async function loadLyrics() {
   const song = musicState.active && musicState.queue[musicState.index];
-  const box = $(".np-lyrics");
+  const box = $(".np-lyrics"), gen = renderGen;
   if (!box || !song || lyrics?.id === song.id) return;
   lyrics = { id: song.id, lines: [] };
   box.innerHTML = "";
   if (song.radio) return (box.innerHTML = `<p class="hint">${t("noLyrics")}</p>`);
   const r = await fetch(`/nd/getLyricsBySongId?id=${encodeURIComponent(song.id)}`).then((x) => x.json()).catch(() => null);
-  if (lyrics.id !== song.id) return; // the next song came meanwhile
+  if (gen !== renderGen || lyrics.id !== song.id || !box.isConnected) return; // left page or next song came meanwhile
   const found = (r?.lyricsList?.structuredLyrics ?? []).find((l) => l.line?.length);
   if (!found) return (box.innerHTML = `<p class="hint">${t("noLyrics")}</p>`);
   lyrics = { id: song.id, synced: !!found.synced, lines: found.line };
@@ -591,10 +591,11 @@ function shuffled(list) {
 
 async function musicPlay(songs, start) {
   if (!songs.length) return;
+  const at = Math.max(0, Math.min(songs.length - 1, Number(start) || 0));
   const keep = songs.map(({ id, title, artist, album, albumId, coverArt, duration, starred }) => ({ id, title, artist, album, albumId, coverArt, duration, starred }));
-  const r = await fetch("/music/play", { method: "POST", headers: JSON_HEADERS, body: JSON.stringify({ songs: keep, start: Math.max(0, start) }) }).catch(() => null);
+  const r = await fetch("/music/play", { method: "POST", headers: JSON_HEADERS, body: JSON.stringify({ songs: keep, start: at }) }).catch(() => null);
   if (!r?.ok) return toast(t("playFailed", { error: r?.status ?? "–" }), 5000);
-  musicState = { active: true, index: Math.max(0, start), queue: keep, pos: 0, duration: keep[Math.max(0, start)].duration, paused: false };
+  musicState = { active: true, index: at, queue: keep, pos: 0, duration: keep[at].duration, paused: false };
   musicPoll();
   if (current.name !== "nowplaying") navigate("nowplaying", {});
 }
@@ -629,10 +630,12 @@ async function musicControl(cmd, value) {
 }
 
 // What plays, asked every second while music plays: for "Now Playing" and the bar at the bottom
-let musicState = { active: false }, musicTimer = null;
+let musicState = { active: false }, musicTimer = null, musicPollRun = 0;
 async function musicPoll() {
   clearTimeout(musicTimer);
+  const run = ++musicPollRun;
   const s = await fetch(`/music/status${musicState.version != null ? `?have=${musicState.version}` : ""}`).then((r) => r.json()).catch(() => ({ active: false, unknown: true }));
+  if (run !== musicPollRun) return;
   // mpv knows no position for a moment while it loads more of the song (the stream stalled): the same song keeps
   // the last one, rather than its line jumping to the start and back
   if (s.active && s.index === musicState.index && musicState.active) {

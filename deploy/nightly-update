@@ -5,7 +5,10 @@
 # argument: the one in the checkout belongs to its owner and changes with every pull, so it must not run as root.
 KINO="${1:-$(cd "$(dirname "$0")/.." && pwd)}"
 STATE="${KINO_UPDATE_STATE:-/var/lib/kino-update}"  # remembers a restart still owed
-OWNER="$(stat -c %U "$KINO")"
+OWNER="$(stat -c %U "$KINO" 2>/dev/null || true)"
+if [ "$(id -u)" = 0 ]; then
+  [ -n "$OWNER" ] && [ "$OWNER" != root ] || { echo "!! Refusing to run nightly update for owner '${OWNER:-unknown}' ($KINO)" >&2; exit 1; }
+fi
 as_owner() { if [ "$(id -u)" = 0 ]; then runuser -u "$OWNER" -- "$@"; else "$@"; fi; }
 
 PORT="${KINO_PORT:-8765}"
@@ -62,14 +65,15 @@ before="$(current)"
 # "Look for Updates: Only When I Ask" in the settings: nothing fetched by itself, not even at night; a restart still
 # owed for an update made before (something played then) comes all the same
 CONF="${KINO_CONF:-$(getent passwd "$OWNER" | cut -d: -f6)/.config/kino/config.json}"
-if [ -r "$CONF" ] && python3 -c 'import json, sys; sys.exit(json.load(open(sys.argv[1])).get("updatecheck") != "manual")' "$CONF" 2>/dev/null; then
+if as_owner sh -c '[ -r "$1" ] && python3 -c "import json, sys; sys.exit(json.load(open(sys.argv[1])).get(\"updatecheck\") != \"manual\")" "$1"' sh "$CONF" 2>/dev/null; then
   [ -e "$STATE/restart" ] || { echo "Updates only when asked for (Settings → System): nothing looked for."; exit 0; }
   echo "Updates only when asked for: nothing looked for, the restart still owed comes now."
   newest="$before"
 else
 newest="$(fetch_newest)" && [ -n "$newest" ] || { echo "Update failed, nothing changed." >&2; exit 1; }
+probation_bad="$(as_owner sh -c '[ -f "$1" ] && head -c 128 "$1"' sh "$PROBATION/bad" 2>/dev/null || true)"
 if { [ -e "$STATE/bad" ] && [ "$newest" = "$(cat "$STATE/bad")" ]; } ||
-   { [ -e "$PROBATION/bad" ] && [ "$newest" = "$(cat "$PROBATION/bad")" ]; }; then
+   { [ -n "$probation_bad" ] && [ "$newest" = "$probation_bad" ]; }; then
   echo "The newest version did not start: Matinee stays on the one before until a newer one comes."
   exit 0
 fi
@@ -103,7 +107,8 @@ fi
 # started, which stays until a newer one than this comes.
 broken="$(current)"
 good="$(cat "$STATE/good" 2>/dev/null || true)"
-[ "$good" != "$(cat "$PROBATION/bad" 2>/dev/null)" ] || good=""  # started, but its page did not come up
+probation_bad="$(as_owner sh -c '[ -f "$1" ] && head -c 128 "$1"' sh "$PROBATION/bad" 2>/dev/null || true)"
+[ "$good" != "$probation_bad" ] || good=""  # started, but its page did not come up
 [ -n "$good" ] && [ "$good" != "$broken" ] || good="$(cat "$STATE/previous" 2>/dev/null || echo "$before")"
 rm -f "$STATE/previous"
 if [ "$good" = "$broken" ]; then
@@ -112,7 +117,7 @@ if [ "$good" = "$broken" ]; then
 fi
 echo "$broken" > "$STATE/bad"
 as_owner sh -c 'rm -f "$1/from" "$1/to" "$1/tries"; echo "$2" > "$1/bad"' sh "$PROBATION" "$broken"
-set_to "$good"
+set_to "$good" || { echo "Going back to $good failed." >&2; exit 1; }
 systemctl restart kino
 if answers; then
   echo "The new version did not start: back on the one before, Matinee started again." >&2

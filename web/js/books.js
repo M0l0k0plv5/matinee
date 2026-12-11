@@ -68,6 +68,7 @@ document.addEventListener("load", (e) => {
         seen += a;
         if (d[i + 3] > 250) solid++;
       }
+      if (logoTone.size > 400) logoTone.delete(logoTone.keys().next().value);
       logoTone.set(img.src, solid > 0.97 * (d.length / 4) ? "boxed" : seen > 0 && light / seen < 70 ? "dark" : "");
     } catch { logoTone.set(img.src, ""); }
   }
@@ -209,7 +210,7 @@ Object.assign(views, {
     const begun = p && !p.isFinished && p.currentTime > 0;
     const facts = [md.authorName && `<b>${esc(md.authorName)}</b>`, md.narratorName && esc(t("readBy", { names: md.narratorName })),
       /^\d{4}$/.test(md.publishedYear ?? "") && md.publishedYear, m.duration && duration(m.duration * TICKS), // a free text field: only a year
-      begun && esc(t("timeLeft", { time: duration((m.duration - p.currentTime) * TICKS) })), p?.isFinished && t("heard")].filter(Boolean);
+      begun && m.duration > p.currentTime && esc(t("timeLeft", { time: duration((m.duration - p.currentTime) * TICKS) })), p?.isFinished && t("heard")].filter(Boolean);
     const actions = (begun ? `<button class="btn f" data-k="bplay" data-action="bplay" data-id="${esc(li.id)}">${ICON_PLAY}${t("resume")}</button>
         <button class="btn f" data-k="bstart" data-action="bplay" data-id="${esc(li.id)}" data-at="0">${t("startOver")}</button>`
       : `<button class="btn f" data-k="bplay" data-action="bplay" data-id="${esc(li.id)}"${p?.isFinished ? ' data-at="0"' : ""}>${ICON_PLAY}${t("play")}</button>`)
@@ -221,7 +222,7 @@ Object.assign(views, {
         <div class="info">${kicker(t("kindAudiobook"))}<h1 class="title">${esc(md.title ?? "")}</h1><div class="meta">${facts.map((f) => `<span>${f}</span>`).join("")}</div>
           ${about ? `<div class="overview">${esc(about)}</div>` : ""}<div class="actions">${actions}</div></div></section>
       ${chapters.length > 1 ? `<section class="tracks"><h2>${t("chapters")}</h2>${chapters.map((c, i) => `<div class="track f" tabindex="-1" data-k="chapter-${i}" data-action="bchapterplay" data-i="${i}">
-        <span class="no">${i + 1}</span><span class="t">${esc(c.title)}</span><span class="d">${clock((c.end - c.start) * TICKS)}</span></div>`).join("")}</section>` : ""}</div>`;
+        <span class="no">${i + 1}</span><span class="t">${esc(c.title)}</span><span class="d">${clock(Math.max(0, (c.end - c.start)) * TICKS)}</span></div>`).join("")}</section>` : ""}</div>`;
     setBackdrop(bookCover(li, 1920));
   },
 });
@@ -310,8 +311,8 @@ function showChapters(np, q, song, s, focused) {
     q.dataset.songs = `book-${song.id}`;
     q.dataset.index = i;
     q.innerHTML = `<div class="np-queue-track">${chapters.map((c, n) => `<div class="track f${n === i ? " on" : ""}" tabindex="-1" data-k="chapter-${n}" data-action="bchapter" data-i="${n}">
-      <span class="no">${n + 1}</span><span class="t">${esc(c.title)}</span><span class="d">${clock((c.end - c.start) * TICKS)}</span></div>`).join("")}</div>`;
-    const el = focused && q.querySelector(`[data-k="${focused.dataset.k}"]`);
+      <span class="no">${n + 1}</span><span class="t">${esc(c.title)}</span><span class="d">${clock(Math.max(0, (c.end - c.start)) * TICKS)}</span></div>`).join("")}</div>`;
+    const el = focused && q.querySelector(`[data-k="${CSS.escape(focused.dataset.k || "")}"]`);
     if (el) focusEl(el, false);
     else slideQueue(q.querySelector(".track.on"), false, 0.15);
   } else if (q.dataset.index !== String(i)) {

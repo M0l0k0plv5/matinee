@@ -199,6 +199,8 @@ class TransferHandler(BaseHTTPRequestHandler):
         return self.answer(200, {"kino": VERSION, "name": device_name(), "device": state["device_id"]})
 
     def do_POST(self):
+        if self.headers.get("Origin") or self.headers.get("Sec-Fetch-Site") in ("cross-site", "same-site"):
+            return self.answer(403, {})
         length = self.headers.get("Content-Length") or "0"
         if self.path != "/transfer/give" or not length.isdigit() or int(length) > 2_000_000:
             return self.answer(404, {})
@@ -216,7 +218,14 @@ def account_settings(given):
     has the code cannot slip in more than the settings page could set."""
     from .preferences import SETTINGS, synced_setting_ok  # imports this module
     def server_ok(v):
-        return isinstance(v, str) and len(v) < 512 and re.fullmatch(r"https?://[^\s\"'<>]+", v)
+        if not isinstance(v, str) or len(v) >= 512 or not re.fullmatch(r"https?://[^\s\"'<>]+", v):
+            return False
+        try:
+            u = urllib.parse.urlsplit(v)
+            _ = u.port
+        except ValueError:
+            return False
+        return u.scheme in ("http", "https") and bool(u.hostname) and not (u.username or u.password or u.query or u.fragment)
     def part_ok(v):  # Navidrome, Audiobookshelf, Podfetch: their address and sign-in, as their settings keep them
         return isinstance(v, dict) and all(isinstance(k, str) and isinstance(x, (str, int, bool)) for k, x in v.items()) \
             and (not v.get("server") or server_ok(v["server"]))
@@ -244,6 +253,9 @@ def account_apply(bundle):
     jfa = bundle.get("jellyfin")
     if jfa is not None and not (isinstance(jfa, dict) and isinstance(jfa.get("token"), str) and isinstance(jfa.get("user_id"), str)):
         raise ValueError("bad account")
+    for key in ACCOUNT_FILES:
+        if key in bundle["files"] and not isinstance(bundle["files"][key], (dict, list)):
+            raise ValueError("bad account")
     new = {"device_id": state["device_id"]}
     if jfa:
         new.update(token=jfa["token"], user_id=jfa["user_id"])

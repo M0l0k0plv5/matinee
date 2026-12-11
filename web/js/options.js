@@ -114,8 +114,9 @@ function openOptions(el) {
 }
 
 function showOptions(el, title, items, at = 0) {
+  if (!items.length) return;
   optionItems = items;
-  optionAt = at;
+  optionAt = Math.max(0, Math.min(items.length - 1, at));
   options.firstElementChild.innerHTML = (title ? `<h2>${esc(title)}</h2>` : "")
     + items.map((x, i) => `<div class="opt${x.on ? " on" : ""}" data-i="${i}">${esc(x.label)}</div>`).join("");
   showOption();
@@ -135,10 +136,11 @@ function closeOptions() {
 
 function optionsKey(e) {
   e.preventDefault();
+  if (!optionItems.length) return closeOptions();
   const was = optionAt;
   if (e.key === "ArrowDown") optionAt = Math.min(optionItems.length - 1, optionAt + 1);
   else if (e.key === "ArrowUp") optionAt = Math.max(0, optionAt - 1);
-  if (optionAt !== was) tick(optionItems[optionAt].sound); // the sounds to choose from: each heard as it is reached
+  if (optionAt !== was) tick(optionItems[optionAt]?.sound); // the sounds to choose from: each heard as it is reached
   else if (OK.includes(e.key)) {
     if (e.repeat) return;
     const item = optionItems[optionAt];

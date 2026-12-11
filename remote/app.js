@@ -100,17 +100,25 @@ async function api(path, { method = "GET", body, server = account?.server } = {}
 function serverAddress(raw) {
   let s = raw.trim().replace(/\/+$/, "");
   if (s && !/^https?:\/\//i.test(s)) s = `https://${s}`;
-  return s;
+  if (!s) return "";
+  try {
+    const u = new URL(s);
+    if (u.protocol !== "http:" && u.protocol !== "https:") return "";
+    return `${u.origin}${u.pathname.replace(/\/+$/, "")}`;
+  } catch {
+    return "";
+  }
 }
 
 /* ---------- Screens ---------- */
 
-let polling = null;
+let polling = null, pollGen = 0;
 const live = () => !$("remote").hidden || !$("library").hidden; // the screens that follow what the Matinee does
 function show(id) {
   for (const s of ["login", "devices", "remote", "library"]) $(s).hidden = s !== id;
   clearTimeout(polling);
   polling = null;
+  pollGen++;
   if (id !== "library" || libraryStale()) scrollTo(0, 0);
   if (id === "devices") listDevices();
   if (live()) poll();
@@ -118,8 +126,19 @@ function show(id) {
 }
 function signedOut(message) {
   if (account?.token) api("/Sessions/Logout", { method: "POST" }).catch(() => {});
+  closeSheet();
   account = null;
+  chosen = null;
+  session = null;
+  streams = { item: null, audio: [], subs: [] };
+  kinoShelves = null;
+  libraryRun++;
+  libraryAt = 0;
+  libraryFor = null;
   store.del("account");
+  store.del("device");
+  store.del("deviceName");
+  $("shelves").replaceChildren();
   $("loginError").textContent = message || "";
   $("password").value = "";
   show("login");
@@ -240,20 +259,25 @@ const clock = (secs) => {
   const h = Math.floor(secs / 3600), m = Math.floor((secs % 3600) / 60), s = secs % 60;
   return h ? `${h}:${String(m).padStart(2, "0")}:${String(s).padStart(2, "0")}` : `${m}:${String(s).padStart(2, "0")}`;
 };
-let seeking = false;
+let seeking = false, seekTimer = null;
 
 async function poll() {
+  const gen = ++pollGen;
+  clearTimeout(polling);
+  polling = null;
   try {
     const found = (await kinos()).find((s) => s.DeviceId === chosen) || null;
+    if (gen !== pollGen || !live()) return;
     session = found;
     showSession();
   } catch (err) {
+    if (gen !== pollGen) return;
     if (err instanceof SignedOut) return signedOut(t("signedOut"));
     session = null;
     showSession();
   }
   clearTimeout(polling);
-  polling = live() && document.visibilityState === "visible" ? setTimeout(poll, 2000) : null;
+  polling = gen === pollGen && live() && document.visibilityState === "visible" ? setTimeout(poll, 2000) : null;
 }
 document.addEventListener("visibilitychange", () => {
   if (document.visibilityState === "visible" && live() && !polling) poll();
@@ -363,12 +387,14 @@ document.querySelectorAll("[data-cmd], [data-play]").forEach((b) => {
 });
 
 $("seek").addEventListener("input", () => {
+  clearTimeout(seekTimer);
   seeking = true;
   seekShown(Number($("seek").value), Number($("seek").max));
 });
 $("seek").addEventListener("change", async () => {
+  clearTimeout(seekTimer);
   await playstate("Seek", `?seekPositionTicks=${Math.round(Number($("seek").value) * 1e7)}`);
-  setTimeout(() => (seeking = false), 2500); // until the next report says where it is now
+  seekTimer = setTimeout(() => (seeking = false), 2500); // until the next report says where it is now
 });
 
 $("searchForm").addEventListener("submit", async (e) => {
@@ -539,7 +565,7 @@ function kinoList(id) {
   return kinoShelves.then((shelves) => ((Array.isArray(shelves) ? shelves : []).find((s) => s?.id === id)?.items || [])
     .filter((x) => x && KINO_KINDS.has(x.kind) && typeof x.id === "string" && x.id.length <= 200)
     .map((x) => ({ kino: true, kind: x.kind, id: x.id, title: String(x.title || ""), sub: String(x.sub || ""),
-      pic: typeof x.pic === "string" && /^(data:image\/[\w.+-]+;base64,|https:\/\/)/.test(x.pic) ? x.pic : null,
+      pic: typeof x.pic === "string" && /^(data:image\/(jpeg|png|webp|gif|avif);base64,|https:\/\/)/.test(x.pic) ? x.pic : null,
       pos: Number(x.pos) > 0 ? Number(x.pos) : 0, duration: Number(x.duration) > 0 ? Number(x.duration) : 0 })));
 }
 // one of them, square as a cover
@@ -648,10 +674,13 @@ async function loadLibrary() {
       loading = true;
       try {
         const more = (await api(shelf.path(have)))?.Items || [];
+        if (run !== libraryRun) return;
         if (!more.length) have = total;
         have += more.length;
         strip.append(...more.map(card));
-      } catch {}
+      } catch (err) {
+        if (err instanceof SignedOut) return signedOut(t("signedOut"));
+      }
       loading = false;
     }, { passive: true });
   }));

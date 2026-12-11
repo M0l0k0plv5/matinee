@@ -198,10 +198,21 @@ def bt_pair(mac):
             tail = " | ".join(line.strip() for line in re.sub(r"\x1b\[[0-9;]*m|\r", "\n", log).splitlines()
                               if line.strip() and not line.lstrip().startswith(("[CHG]", "[DEL]")))[-600:]
             print(f"Bluetooth: {mac} not paired and connected ({step}): {tail}", file=sys.stderr)
-        say("scan off", "quit")
+        say("scan off", "pairable off", "quit")
         proc.wait(timeout=5)
     except (OSError, ValueError, subprocess.SubprocessError):
         proc.kill()
+        try:
+            proc.wait(timeout=5)
+        except subprocess.SubprocessError:
+            pass
+    finally:
+        for f in (proc.stdin, proc.stdout):
+            if f:
+                try:
+                    f.close()
+                except OSError:
+                    pass
     return ok
 
 

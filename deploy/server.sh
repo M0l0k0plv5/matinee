@@ -26,7 +26,7 @@ if command -v pacman >/dev/null 2>&1; then
   sudo pacman -S --needed podman crun samba  # crun: else pacman asks which runtime
   SMB=smb
 elif command -v apt-get >/dev/null 2>&1; then
-  sudo apt-get install podman samba
+  sudo apt-get update && sudo apt-get install podman samba
   SMB=smbd
 elif [ "$DISTRO" = fedora ]; then
   sudo dnf install podman samba
@@ -126,8 +126,20 @@ if ! sudo grep -q '^# Matinee (deploy/server.sh)' "$SYS/etc/samba/smb.conf" 2>/d
     '  veto files = /._*/.DS_Store/' '  delete veto files = yes' \
     | sudo tee "$SYS/etc/samba/smb.conf" >/dev/null
 fi
-# a password of its own for the share (not the login's): four groups easy to type on a computer
-PASSWORD="$(python3 -c 'import secrets; a = "abcdefghjkmnpqrstuvwxyz23456789"; print("-".join("".join(secrets.choice(a) for _ in range(4)) for _ in range(3)))')"
+# a password of its own for the share (not the login's): four groups easy to type on a computer;
+# kept if share.json already has one so re-running this does not break existing mounts
+PASSWORD=""
+if [ -r "$CONF/share.json" ]; then
+  PASSWORD="$(python3 -c 'import json, sys
+try:
+    d = json.load(open(sys.argv[1]))
+    print(d.get("password", "") if isinstance(d, dict) and d.get("user") == sys.argv[2] else "")
+except (OSError, ValueError):
+    pass' "$CONF/share.json" "$USER_NAME")"
+fi
+if [ -z "$PASSWORD" ]; then
+  PASSWORD="$(python3 -c 'import secrets; a = "abcdefghjkmnpqrstuvwxyz23456789"; print("-".join("".join(secrets.choice(a) for _ in range(4)) for _ in range(3)))')"
+fi
 printf '%s\n%s\n' "$PASSWORD" "$PASSWORD" | sudo smbpasswd -s -a "$USER_NAME" >/dev/null
 mkdir -p "$CONF"
 ( umask 077; printf '{"name": "Matinee", "user": "%s", "password": "%s"}\n' "$USER_NAME" "$PASSWORD" > "$CONF/share.json" )

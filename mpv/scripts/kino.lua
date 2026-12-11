@@ -114,7 +114,11 @@ end
 -- "Ends at 23:41": when the video ends played on from a time
 local function ends_at(from, dur)
     local speed = mp.get_property_number("speed") or 1
-    return (os.date(opts.ends, math.floor(os.time() + (dur - from) / speed + 0.5)):gsub(" 0(%d:)", " %1"))
+    if not speed or speed <= 0 then speed = 1 end
+    local left = (dur - from) / speed
+    if left ~= left or left == math.huge or left == -math.huge then return "" end
+    local formatted = os.date(opts.ends, math.floor(os.time() + left + 0.5))
+    return formatted and (formatted:gsub(" 0(%d:)", " %1")) or ""
 end
 
 local function draw_bar()
@@ -197,6 +201,7 @@ local function preview_show()
     local tp = mp.get_property_native("user-data/kino/trickplay")
     local to = scrub_to or hover_to
     if type(tp) ~= "table" or not to then return end
+    if not (tp.count and tp.count > 0 and tp.interval and tp.interval > 0 and tp.w and tp.w > 0 and tp.h and tp.h > 0 and tp.dir) then return end
     local index = math.max(0, math.min(tp.count - 1, math.floor(to * 1000 / tp.interval)))
     local sw, sh = mp.get_property_number("osd-width", 0), mp.get_property_number("osd-height", 0)
     if sw <= 0 or sh <= 0 then sw, sh = 1920, 1080 end -- no window (the tests)
@@ -207,7 +212,8 @@ local function preview_show()
     local function show()
         local now = scrub_to or hover_to
         if not now or not utils.file_info(file) then return false end
-        local dur = mp.get_property_number("duration") or 1
+        local dur = mp.get_property_number("duration") or 0
+        if dur <= 0 then dur = 1 end
         local mark = (EDGE + (W - 2 * EDGE) * math.max(0, math.min(1, now / dur))) * sw / W
         local x = math.floor(math.max(EDGE * sw / W, math.min(mark - w / 2, (W - EDGE) * sw / W - w)))
         mp.commandv("overlay-add", "1", tostring(x), tostring(math.floor(900 * k - h)), file, "0", "bgra",
@@ -407,7 +413,10 @@ local function panel_rows(id)
                     local n = t["demux-channel-count"]
                     local layout = n and (n >= 8 and "7.1" or n >= 6 and "5.1" or n == 2 and "Stereo" or n == 1 and "Mono") or nil
                     local codec = CODECS[t.codec or ""]
-                    if codec or layout then extra[#extra + 1] = table.concat({ codec, layout }, " ") end
+                    local parts = {}
+                    if codec then parts[#parts + 1] = codec end
+                    if layout then parts[#parts + 1] = layout end
+                    if #parts > 0 then extra[#extra + 1] = table.concat(parts, " ") end
                 elseif t.forced then
                     extra[#extra + 1] = ui("forced", "Forced")
                 end
@@ -523,8 +532,11 @@ local function panel_key(what)
             P.row = 1
             for i, r in ipairs(rows) do if r.on then P.row = i end end
         else
-            rows[P.row].pick()
-            if rows[P.row].close then return panel_close() end
+            if P.row > #rows then P.row = #rows end
+            local picked = rows[P.row]
+            if not picked then return draw_panel() end
+            picked.pick()
+            if picked.close then return panel_close() end
             mp.add_timeout(0.15, function() if panel_shown then draw_panel() end end) -- once mpv has switched
         end
     end
@@ -558,11 +570,16 @@ mp.observe_property("pause", "bool", function(_, paused)
     if paused then show_bar() elseif bar_timer then bar_until = mp.get_time() + 2 end
 end)
 
+local volume_end
 local function fade_quit()
     if quitting then -- pressed again while it fades: at once
         mp.command("quit")
         return
     end
+    if hold_timer then hold_timer:kill() hold_timer = nil end
+    if scrub_to then scrub_cancel() end
+    preview_hide()
+    if volume_end then volume_end() end
     hide_bar()
     panel_close()
     quitting = true
@@ -667,9 +684,9 @@ end, { complex = true })
 -- after the last press up and right make it louder, down and left quieter, Back or Menu end it. The backend changes it (kino-volume, the sound of the whole device, a Bluetooth
 -- speaker too) and shows it; 0 only shows it.
 local VOLUME_KEYS = { UP = 5, RIGHT = 5, KP_UP = 5, KP_RIGHT = 5, DOWN = -5, LEFT = -5, KP_DOWN = -5, KP_LEFT = -5 }
-local VOLUME_CLOSE = { "MENU", "TAB", "ESC", "BS", "GO_BACK", "MBTN_BACK", "CANCEL", "ENTER", "KP_ENTER" }
+local VOLUME_CLOSE = { "MENU", "TAB", "ESC", "BS", "GO_BACK", "MBTN_BACK", "MBTN_RIGHT", "CANCEL", "ENTER", "KP_ENTER" }
 local volume_timer = nil
-local function volume_end()
+function volume_end()
     if not volume_timer then return end
     volume_timer:kill()
     volume_timer = nil

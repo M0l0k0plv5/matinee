@@ -109,7 +109,7 @@ command -v chromium >/dev/null 2>&1 || ! command -v chromium-browser >/dev/null 
 # Ubuntu has it as a snap only (/snap/bin is not on the service's PATH; its chromium-browser only starts the snap): the
 # snap may not write to hidden folders in the home directory, its profile is in the snap's own ones instead
 found="$(command -v "$CHROMIUM" 2>/dev/null || true)"
-if [ -x /snap/bin/chromium ] && { [ -z "$found" ] || case "$found" in /snap/*) true;; *) grep -qs /snap/ "$found";; esac; }; then
+if [ -x /snap/bin/chromium ] && { [ -z "$found" ] || case "$found" in /snap/*) true;; *) head -c 4096 "$found" 2>/dev/null | grep -qs /snap/;; esac; }; then
   CHROMIUM=/snap/bin/chromium
   PROFILE="$HOME/snap/chromium/common/kino-chromium"
   [ "${1:-}" != "--session" ] || PROFILE="${XDG_RUNTIME_DIR:-/tmp}/snap.chromium/kino-chromium"
@@ -235,7 +235,7 @@ case "${1:-}" in
       screen && break  # ended with the screen there: as always, Matinee as a whole
       now=$(date +%s)
       restarts="$(for r in $restarts; do [ $((now - r)) -lt 600 ] && echo "$r"; done) $now"
-      [ "$(echo $restarts | wc -w)" -le 3 ] || break
+      [ "$(echo "$restarts" | wc -w)" -le 3 ] || break
       echo "Chromium ended with the screen gone (the TV off): started again once it is back" >&2
       wait_screen
     done
@@ -247,7 +247,7 @@ case "${1:-}" in
     for f in /etc/vconsole.conf /etc/default/keyboard; do
       [ -r "$f" ] || continue
       for v in LAYOUT VARIANT MODEL OPTIONS; do
-        val=$(sed -n "s/^XKB$v=//p" "$f" | tr -d '"')
+        val=$(sed -n "s/^XKB$v=//p" "$f" | tr -d "\"'")
         [ -n "$val" ] && [ -z "$(eval echo "\${XKB_DEFAULT_$v:-}")" ] && export "XKB_DEFAULT_$v=$val"
       done
     done

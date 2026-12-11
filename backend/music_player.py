@@ -1,4 +1,5 @@
 """Music, audiobooks and podcasts in an mpv of their own, without a window."""
+import math
 import os
 import subprocess
 import sys
@@ -10,6 +11,7 @@ import urllib.request
 import uuid
 
 from .core import CUT_OFF_MARGIN, END_FILE_WAIT, RECONNECT_EVERY, RECONNECT_FOR, RUNTIME, save_state, state
+from .jellyfin_api import reload_token
 from .desktop import mpris_script
 from .preferences import setting
 from .handoff import music_songs
@@ -42,21 +44,31 @@ class MusicPlayer:
         sock = RUNTIME / f"kino-music-{os.getpid()}-{uuid.uuid4().hex[:8]}.sock"
         self.proc = proc = subprocess.Popen([
             "mpv", "--no-config", "--no-terminal", "--idle=yes", "--no-video", "--audio-display=no",
-            "--force-window=no", "--gapless-audio=weak", "--replaygain=album", f"--input-ipc-server={sock}",
+            "--force-window=no", "--ytdl=no", "--gapless-audio=weak", "--replaygain=album", f"--input-ipc-server={sock}",
             f"--volume={state.get('volume', 100)}", *mpris_script()])
         conns = []
-        for _ in range(2):  # one for commands, one for the events the monitor waits for
-            for _ in range(200):
-                try:
-                    conns.append(Mpv(sock))
-                    break
-                except OSError:
-                    if proc.poll() is not None:
-                        raise OSError("mpv did not start")
-                    time.sleep(0.05)
-        if len(conns) < 2:
+        try:
+            for _ in range(2):  # one for commands, one for the events the monitor waits for
+                for _ in range(200):
+                    try:
+                        conns.append(Mpv(sock))
+                        break
+                    except OSError:
+                        if proc.poll() is not None:
+                            raise OSError("mpv did not start")
+                        time.sleep(0.05)
+            if len(conns) < 2:
+                raise OSError("mpv did not start")
+        except BaseException:
+            for c in conns:
+                c.close()
             proc.kill()
-            raise OSError("mpv did not start")
+            try:
+                proc.wait(5)
+            except subprocess.TimeoutExpired:
+                pass
+            sock.unlink(missing_ok=True)
+            raise
         self.ctl = conns[0]
         threading.Thread(target=self.monitor, args=(proc, conns[1], sock), daemon=True).start()
 
@@ -161,14 +173,23 @@ class MusicPlayer:
             else:
                 c.command("playlist-prev")
         elif cmd == "seek":
-            c.command("seek", float(value), "absolute")
+            pos = float(value)
+            if not math.isfinite(pos):
+                raise ValueError("invalid seek")
+            c.command("seek", pos, "absolute")
         elif cmd == "index":
             c.command("playlist-play-index", int(value))
         elif cmd == "skip":  # a book: back or ahead some seconds
-            c.command("seek", max(-600.0, min(600.0, float(value))), "relative")
+            delta = float(value)
+            if not math.isfinite(delta):
+                raise ValueError("invalid skip")
+            c.command("seek", max(-600.0, min(600.0, delta)), "relative")
         elif cmd == "speed":
             speed = float(value)
+            if not math.isfinite(speed):
+                raise ValueError("invalid speed")
             c.command("set_property", "speed", speed)
+            reload_token()
             state["bookspeed"] = speed
             save_state()
         elif cmd == "stop":
@@ -356,6 +377,10 @@ class MusicPlayer:
             pass
         proc.wait()
         mpv.close()
+        with self.lock:
+            if self.proc is proc and self.ctl is not None:
+                self.ctl.close()
+                self.ctl = None
         sock.unlink(missing_ok=True)
 
     def queue_done(self, proc):

@@ -29,7 +29,7 @@ GRUB=/etc/default/grub
 echo "==> Installing Plymouth"
 case $OS in
   arch) sudo pacman -S --needed plymouth;;
-  debian) sudo apt-get install plymouth plymouth-themes;;
+  debian) sudo apt-get update && sudo apt-get install plymouth plymouth-themes;;
   fedora) sudo dnf install plymouth plymouth-theme-spinner;;
   opensuse) sudo zypper install plymouth plymouth-theme-spinner plymouth-dracut;;
 esac
@@ -45,7 +45,7 @@ sudo rm -f "$THEMES"/kino/throbber-*.png "$THEMES"/kino/animation-*.png
 sudo install -m 644 "$KINO"/deploy/plymouth/breath-*.png "$THEMES/kino/"
 n=0
 for k in $(seq 0 23) $(seq 22 -1 1); do
-  for twice in 1 2; do
+  for _ in 1 2; do
     n=$((n + 1))
     sudo ln -s "$(printf 'breath-%02d.png' "$k")" "$THEMES/kino/$(printf 'throbber-%04d.png' "$n")"
   done
@@ -84,9 +84,12 @@ grep -q '^GRUB_TIMEOUT_STYLE=' "$GRUB" || echo 'GRUB_TIMEOUT_STYLE=hidden' | sud
 grep -q '^GRUB_CMDLINE_LINUX_DEFAULT=' "$GRUB" || echo 'GRUB_CMDLINE_LINUX_DEFAULT=""' | sudo tee -a "$GRUB" >/dev/null
 for word in quiet splash; do
   grep -Eq "^GRUB_CMDLINE_LINUX_DEFAULT=.*\\b$word\\b" "$GRUB" ||
-    sudo sed -i -E "s/^GRUB_CMDLINE_LINUX_DEFAULT=\"([^\"]*)\"/GRUB_CMDLINE_LINUX_DEFAULT=\"\\1 $word\"/" "$GRUB"
+    sudo sed -i -E \
+      -e "s/^GRUB_CMDLINE_LINUX_DEFAULT=\"([^\"]*)\"/GRUB_CMDLINE_LINUX_DEFAULT=\"\\1 $word\"/" \
+      -e "s/^GRUB_CMDLINE_LINUX_DEFAULT='([^']*)'/GRUB_CMDLINE_LINUX_DEFAULT='\\1 $word'/" "$GRUB"
 done
-sudo sed -i -E 's/^GRUB_CMDLINE_LINUX_DEFAULT=" +/GRUB_CMDLINE_LINUX_DEFAULT="/' "$GRUB"
+sudo sed -i -E -e 's/^GRUB_CMDLINE_LINUX_DEFAULT=" +/GRUB_CMDLINE_LINUX_DEFAULT="/' \
+  -e "s/^GRUB_CMDLINE_LINUX_DEFAULT=' +/GRUB_CMDLINE_LINUX_DEFAULT='/" "$GRUB"
 grep -E '^GRUB_(TIMEOUT|TIMEOUT_STYLE|CMDLINE_LINUX_DEFAULT)=' "$GRUB"
 case $OS in
   arch) sudo grub-mkconfig -o /boot/grub/grub.cfg;;

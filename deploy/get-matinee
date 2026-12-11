@@ -1,6 +1,6 @@
 #!/bin/sh
-# Installs Matinee from its newest signed package, without git: on a fresh Arch Linux, Debian 13, Fedora or openSUSE
-# Tumbleweed machine, as the user Matinee runs as (not root):
+# Installs Matinee from its newest signed package, without git: on a fresh Arch Linux, Debian 13, Ubuntu 26.04,
+# Fedora or openSUSE (Tumbleweed, Leap 16) machine, as the user Matinee runs as (not root):
 #   curl -fsSL @GET_URL@ | sh
 # It puts the version in ~/.kino-versions/<commit> behind the link ~/kino, then runs ~/kino/deploy/install.sh (the
 # packages, the service, the start on tty1). Updates come the same way later (backend/release.py).
@@ -37,18 +37,46 @@ curl -fsSL -o "$tmp/manifest.json.sig" "$MANIFEST.sig"
 printf '%s\n' "$SIGNERS" > "$tmp/signers"
 ssh-keygen -Y verify -f "$tmp/signers" -I kino -n kino-release -s "$tmp/manifest.json.sig" < "$tmp/manifest.json" >/dev/null ||
   { echo "!! The package list is not signed by Matinee's key: nothing installed" >&2; exit 1; }
-set -- $(python3 -c 'import json, sys, urllib.parse
-m = json.load(open(sys.argv[1]))
-print(m["commit"], urllib.parse.urljoin(sys.argv[2], m["archive"]), m["sha256"])' "$tmp/manifest.json" "$MANIFEST")
-commit=$1 archive=$2 sha=$3
-curl -fsSL -o "$tmp/kino.tar.gz" "$archive"
-echo "$sha  $tmp/kino.tar.gz" | sha256sum -c --quiet - ||
-  { echo "!! The package is not the one the list names: nothing installed" >&2; exit 1; }
-mkdir -p "$VERSIONS" "$tmp/kino"
-tar -xzf "$tmp/kino.tar.gz" -C "$tmp/kino"
+# validate manifest fields, download with size cap, check sha256, and unpack safely with Python's data filter
+commit="$(python3 - "$tmp/manifest.json" "$MANIFEST" "$tmp/kino.tar.gz" "$tmp/kino" <<'PY'
+import hashlib, json, re, sys, tarfile, urllib.parse, urllib.request
+from pathlib import Path
+
+manifest_path, base_url, archive_path, dest = sys.argv[1], sys.argv[2], Path(sys.argv[3]), Path(sys.argv[4])
+m = json.loads(Path(manifest_path).read_text())
+commit, sha, rel = str(m.get("commit", "")), str(m.get("sha256", "")), str(m.get("archive", ""))
+size = m.get("size")
+if not re.fullmatch(r"[0-9a-f]{40}", commit) or not re.fullmatch(r"[0-9a-f]{64}", sha) or not rel:
+    sys.exit("!! Invalid package manifest: nothing installed")
+limit = min(int(size), 50 << 20) if isinstance(size, int) and size > 0 else (50 << 20)
+url = urllib.parse.urljoin(base_url, rel)
+if urllib.parse.urlsplit(url).scheme not in ("http", "https"):
+    sys.exit("!! Invalid package address: nothing installed")
+h, got = hashlib.sha256(), 0
+with urllib.request.urlopen(urllib.request.Request(url, headers={"User-Agent": "Matinee"}), timeout=120) as r, open(archive_path, "wb") as out:
+    while chunk := r.read(65536):
+        got += len(chunk)
+        if got > limit:
+            sys.exit("!! The package is not the one the list names (larger than signed): nothing installed")
+        h.update(chunk)
+        out.write(chunk)
+if h.hexdigest() != sha:
+    sys.exit("!! The package is not the one the list names: nothing installed")
+dest.mkdir(parents=True, exist_ok=True)
+with tarfile.open(archive_path) as tar:
+    tar.extractall(dest, filter="data")
+if json.loads((dest / "RELEASE").read_text()).get("commit") != commit:
+    sys.exit("!! Package commit does not match manifest: nothing installed")
+print(commit)
+PY
+)"
+mkdir -p "$VERSIONS"
 rm -rf "${VERSIONS:?}/$commit"
 mv "$tmp/kino" "$VERSIONS/$commit"
 ln -sfn "$VERSIONS/$commit" "$LINK"
 echo "    Matinee $(python3 -c 'import json, sys; print(json.load(open(sys.argv[1]))["version"])' "$LINK/RELEASE") in $LINK"
 [ -z "${KINO_INSTALL:-}" ] || exec sh -c "$KINO_INSTALL"  # the tests: in place of the system's setup
-exec "$LINK/deploy/install.sh" < /dev/tty  # its questions answered at the keyboard, not by the pipe from curl
+if [ -r /dev/tty ]; then
+  exec "$LINK/deploy/install.sh" < /dev/tty  # its questions answered at the keyboard, not by the pipe from curl
+fi
+exec "$LINK/deploy/install.sh"

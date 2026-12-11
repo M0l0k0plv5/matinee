@@ -14,6 +14,7 @@ const STAGE_AGAIN = [3, 6, 12, 20, 30, 45, 60], stageTries = new Map();
 function stageAgain(box, key, again) {
   const n = stageTries.get(key) ?? 0;
   if (n >= STAGE_AGAIN.length) return;
+  if (stageTries.size > 200) stageTries.delete(stageTries.keys().next().value);
   stageTries.set(key, n + 1);
   setTimeout(() => {
     if (!box.isConnected || box.dataset.url !== key) return; // something else wanted meanwhile

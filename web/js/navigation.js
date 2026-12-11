@@ -145,6 +145,7 @@ function putOffsets({ strips, page }, el) {
 
 function navigate(name, args) {
   stack.push({ ...current, focusKey: document.activeElement?.dataset?.k, scrollTop: view.scrollTop, offsets: keepOffsets() });
+  if (stack.length > 50) stack.splice(0, stack.length - 50);
   render({ name, args });
 }
 
@@ -159,7 +160,7 @@ function navigate(name, args) {
 // On the main menu, Back from its shelf goes down into the dock, to the tile the shelf belongs to.
 function back(pointer = false) {
   if (document.activeElement?.id === "nowbar") return leaveNowbar();
-  const tile = document.activeElement?.closest("#shelf") && view.querySelector(`[data-k="menu-${$("#shelf").dataset.for}"]`);
+  const tile = document.activeElement?.closest("#shelf") && view.querySelector(`[data-k="menu-${CSS.escape($("#shelf").dataset.for || "")}"]`);
   if (tile) return focusEl(tile);
   const tab = $(".tabbar .tab.sel");
   if (tab && !pointer && !document.activeElement?.closest(".tabbar")) return focusEl(tab);
@@ -254,13 +255,16 @@ function slidePage(el, smooth, again = true) {
   // tiles never seen are laid out at an estimated height, the rows slid past are drawn at their real one: arrived
   // after a long way (back to the 50th video), the focused tile is set right once more
   if (!smooth || !again) return;
+  if (page._slideEnd) page.removeEventListener("transitionend", page._slideEnd);
   const arrived = (e) => {
     if (e.target !== page) return;
     page.removeEventListener("transitionend", arrived);
+    if (page._slideEnd === arrived) page._slideEnd = null;
     if (document.activeElement !== el) return;
     const now = el.getBoundingClientRect(), mid = (b) => b.top + b.height / 2; // grown since, around its middle
     if (Math.abs(mid(now) - (mid(r) - (y - moved))) > 2) slidePage(el, true, false);
   };
+  page._slideEnd = arrived;
   page.addEventListener("transitionend", arrived);
 }
 

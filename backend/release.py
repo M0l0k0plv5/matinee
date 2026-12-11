@@ -190,7 +190,7 @@ def unpack(m, into):
 
 def switch(link, target):
     """The link to another version, in one step (a new link put in its place: never none there)."""
-    tmp = link.with_name(f".{link.name}.new")
+    tmp = link.with_name(f".{link.name}.{os.getpid()}.new")
     tmp.unlink(missing_ok=True)
     tmp.symlink_to(target)
     os.replace(tmp, link)

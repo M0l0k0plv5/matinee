@@ -158,10 +158,13 @@ new EventSource("/events").onmessage = (e) => {
   if (e.data === "music") { // another device's music goes on here: shown as if started here
     wake();
     musicPoll();
-    if (current.name !== "nowplaying") navigate("nowplaying", {});
+    if (current && current.name !== "nowplaying") navigate("nowplaying", {});
     return;
   }
-  if (e.data.startsWith("remote:")) return remoteCommand(JSON.parse(e.data.slice(7))); // Jellyfin's remote control
+  if (e.data.startsWith("remote:")) {
+    try { remoteCommand(JSON.parse(e.data.slice(7))); } catch {} // Jellyfin's remote control
+    return;
+  }
   if (e.data.startsWith("handoffback:")) { musicPoll(); return toast(t("handoffBack", { name: e.data.slice(12) }), 5000); }
   similarCache.forEach((e) => (e.stale = true)); // watched marks in those rows may have changed
   shelfCache.clear();
@@ -220,7 +223,7 @@ function introOut(ready) {
         end();
       };
       view.addEventListener("animationend", arrived);
-      setTimeout(() => intro.remove(), 4000); // whatever the transitions do
+      setTimeout(() => { view.removeEventListener("animationend", arrived); intro.remove(); }, 4000); // whatever the transitions do
     }, Math.max(0, 400 - (performance.now() - INTRO_SHOWN)));
   };
   Promise.resolve(ready).finally(go);

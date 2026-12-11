@@ -535,7 +535,7 @@ function card(it, { land = false, key, action = "open", label, sub, aux = false 
   const subline = sub ?? (it.Type === "Episode" ? `${epCode(it)} · ${it.Name}` : it.Type === "Season" ? it.Name : it.ProductionYear ?? "");
   let overlay = progressBar(pct);
   if (!overlay && it.UserData?.Played) overlay = `<div class="watched">✓</div>`;
-  else if (!overlay && it.UserData?.UnplayedItemCount) overlay = `<div class="badge">${it.UserData.UnplayedItemCount}</div>`;
+  else if (!overlay && it.UserData?.UnplayedItemCount) overlay = `<div class="badge">${esc(it.UserData.UnplayedItemCount)}</div>`;
   if (it.UserData?.IsFavorite) overlay += `<div class="fav">${ICON_HEART}</div>`;
   if (it.Type === "Series") overlay += countBadge(BADGES.series[it.Id]);
   const art = TILE_ICONS[it.Type] ? `<div class="ph icon">${TILE_ICONS[it.Type]}</div>` : cardImg(land ? landOf(it) : posterOf(it), it.Name);

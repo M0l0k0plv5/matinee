@@ -45,7 +45,10 @@ def support_send(version=""):
         try:
             r = subprocess.run(["sh", str(SUPPORT_ROOT / "deploy" / "diag")], capture_output=True, text=True, timeout=300,
                                stdin=subprocess.DEVNULL, env=dict(os.environ, KINO_DIAG_DIR=tmp))
-            report = Path(r.stdout.strip().splitlines()[-1]) if r.stdout.strip() else None
+            if r.returncode == 0 and r.stdout.strip():
+                cand = Path(r.stdout.strip().splitlines()[-1]).resolve()
+                if cand.is_relative_to(Path(tmp).resolve()):
+                    report = cand
             said = r.stderr
         except (OSError, subprocess.TimeoutExpired) as e:
             said = str(e)

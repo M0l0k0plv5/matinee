@@ -50,7 +50,23 @@ TV_FILE = CONF_DIR / "tv.json"
 HIDDEN_FILE = CONF_DIR / "hidden.json"
 EARLY_FILE = CONF_DIR / "early.json"
 BT_AUDIO_FILE = CONF_DIR / "bt-audio"  # this device's own (not synced): the speaker or headphones chosen last
-RUNTIME = Path(os.environ.get("XDG_RUNTIME_DIR", "/tmp"))
+def _runtime_dir():
+    """Where mpv IPC sockets live: XDG_RUNTIME_DIR, else a private 0700 per-user directory."""
+    if os.environ.get("XDG_RUNTIME_DIR"):
+        return Path(os.environ["XDG_RUNTIME_DIR"])
+    d = Path(tempfile.gettempdir()) / f"kino-runtime-{os.getuid()}"
+    try:
+        d.mkdir(mode=0o700, exist_ok=True)
+        st = d.lstat()
+        if not os.path.isdir(d) or os.path.islink(d) or st.st_uid != os.getuid():
+            return Path(tempfile.mkdtemp(prefix="kino-runtime-"))
+        os.chmod(d, 0o700)
+        return d
+    except OSError:
+        return Path(tempfile.mkdtemp(prefix="kino-runtime-"))
+
+
+RUNTIME = _runtime_dir()
 # seconds since boot; macOS has no CLOCK_BOOTTIME, its monotonic clock also starts at boot
 BOOT_CLOCK = getattr(time, "CLOCK_BOOTTIME", time.CLOCK_MONOTONIC)
 PORT = int(os.environ.get("KINO_PORT", "8765"))
@@ -117,9 +133,20 @@ def read_kept(path):
         data = json.loads(bak.read_text())
         if isinstance(data, dict):
             # whole or not at all: display-mode reads it at the same moment as the backend (kino --session)
-            tmp = path.with_name(f"{path.name}.{os.getpid()}.tmp")
-            shutil.copy2(bak, tmp)
-            os.replace(tmp, path)
+            fd, tmp = tempfile.mkstemp(dir=path.parent, prefix=path.name + ".", suffix=".tmp")
+            try:
+                os.fchmod(fd, 0o600)
+                with os.fdopen(fd, "wb") as f:
+                    f.write(bak.read_bytes())
+                    f.flush()
+                    os.fsync(f.fileno())
+                os.replace(tmp, path)
+            except OSError:
+                try:
+                    os.unlink(tmp)
+                except OSError:
+                    pass
+                raise
             print(f"{path.name}: the copy from before its last change taken instead", file=sys.stderr)
             return data
     except (OSError, ValueError):
@@ -328,7 +355,7 @@ def device_name():
     if LANG not in _device_name:
         name = conf.get("device_name") if isinstance(conf.get("device_name"), str) else ""
         if not name.strip() and display.IN_CAGE:
-            name = {"de": "Fernseher", "en": "TV"}[LANG]
+            name = {"de": "Fernseher", "en": "TV", "fr": "Téléviseur", "es": "Televisor", "nl": "Tv"}.get(LANG, "TV")
         if not name.strip() and sys.platform == "darwin":
             try:
                 name = subprocess.run(["scutil", "--get", "ComputerName"], capture_output=True, text=True,
@@ -360,12 +387,24 @@ def write_private(path, text):
     old one's place (a power cut right after renaming could otherwise leave it empty). The files of KEEP_BAK keep the
     version before as <name>.bak."""
     path.parent.mkdir(parents=True, exist_ok=True)
+    if path.parent == CONF_DIR:
+        try:
+            os.chmod(CONF_DIR, 0o700)
+        except OSError:
+            pass
     fd, tmp = tempfile.mkstemp(dir=path.parent, prefix=path.name + ".", suffix=".tmp")  # each write its own
-    os.fchmod(fd, 0o600)
-    with os.fdopen(fd, "w") as f:
-        f.write(text)
-        f.flush()
-        os.fsync(f.fileno())
+    try:
+        os.fchmod(fd, 0o600)
+        with os.fdopen(fd, "w") as f:
+            f.write(text)
+            f.flush()
+            os.fsync(f.fileno())
+    except BaseException:
+        try:
+            os.unlink(tmp)
+        except OSError:
+            pass
+        raise
     if path in KEEP_BAK and path.exists():
         try:
             # only one that can be read is worth keeping, and never one with a password (older setups)

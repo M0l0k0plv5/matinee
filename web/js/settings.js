@@ -668,6 +668,7 @@ function lcAsk(el) {
   const e = lcState?.items.find((x) => x.id === el.dataset.id);
   if (!e || !(e.state === "ready" || e.state === "failed")) return;
   const p = e.proposal, label = (name, year) => (year ? `${name} (${year})` : name);
+  if (e.kind !== "poster" && !p) return;
   showOptions(el, e.kind === "poster" ? t("lcAskPoster", { name: e.name }) : t("lcAsk", { old: label(e.name, e.year), new: label(p.name, p.year) }),
     [{ label: t("lcFixNow"), run: () => lcFix([e.id]) }, { label: t("cancel") }]);
 }
@@ -735,7 +736,7 @@ async function supportSend(el) {
 
 /* ---------- The TV's other inputs (hdmi.py, through HDMI-CEC) ---------- */
 
-const HDMI_MAX = 6, HDMI_PORTS = [1, 2, 3, 4];
+const HDMI_PORTS = [1, 2, 3, 4], HDMI_MAX = HDMI_PORTS.length;
 let hdmiInputs = [], hdmiTiles = [], hdmiAway = false;
 
 // The main menu's tiles for them: drawn with the ones known, without waiting; asked after it is there, and the menu
@@ -775,7 +776,9 @@ async function hdmiSave(inputs, focusKey) {
 // Adding one: its port first (those not taken), then its name on the letter grid
 function hdmiAdd(el, i = null) {
   const taken = new Set(hdmiInputs.filter((_, j) => j !== i).map((x) => x.port));
-  showOptions(el, t("hdmiWhichPort"), HDMI_PORTS.filter((n) => !taken.has(n)).map((n) => ({
+  const free = HDMI_PORTS.filter((n) => !taken.has(n));
+  if (!free.length) return;
+  showOptions(el, t("hdmiWhichPort"), free.map((n) => ({
     label: t("hdmiPort", { n }),
     run: () => {
       if (i !== null) return hdmiSave(hdmiInputs.map((x, j) => (j === i ? { ...x, port: n } : x)), `hdmi-${i}`);
@@ -794,6 +797,7 @@ function hdmiNamed({ i, port, name = "" }) {
 
 function hdmiInput(el) {
   const i = +el.dataset.i, x = hdmiInputs[i];
+  if (!x) return;
   showOptions(el, x.name, [
     { label: t("hdmiSwitchNow"), run: () => hdmiGo(x) },
     { label: t("hdmiRename"), run: () => { svcDraft.hdmi = { i }; navigate("svcentry", { svc: "hdmi", field: "name", q: x.name }); } },
@@ -806,9 +810,10 @@ function hdmiInput(el) {
 
 let wifiBusy = false;
 async function wifiRefresh(rescan = false) {
+  const gen = renderGen;
   const d = await getJson(rescan ? "/wifi?rescan=1" : "/wifi");
   const box = $("#wifilist");
-  if (!box || !d) return;
+  if (gen !== renderGen || !box || !d) return;
   const bars = (n) => "▂▄▆█".slice(0, Math.max(1, Math.ceil(n / 25)));
   const chip = (x) => `<div class="chip f${x.active ? " sel" : ""}" tabindex="-1" data-k="wifi-${esc(x.ssid)}" data-action="wifinet"
     data-ssid="${esc(x.ssid)}" data-on="${x.active ? 1 : 0}" data-known="${x.known ? 1 : 0}" data-secure="${x.secure ? 1 : 0}">${esc(x.ssid)}<span class="chip-sub">${

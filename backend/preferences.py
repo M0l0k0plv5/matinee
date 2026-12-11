@@ -165,6 +165,7 @@ def set_simple(body):
         raise ValueError("invalid")
     if on == simple_on():
         raise ValueError("already")
+    wrong = False
     with conf_changing() as c:
         if on:
             salt = secrets.token_hex(8)
@@ -172,10 +173,13 @@ def set_simple(body):
         else:
             kept = conf["simple"]
             if not hmac.compare_digest(pin_hash(pin, str(kept.get("salt", ""))), str(kept.get("pin", ""))):
-                time.sleep(1)  # not tried through quickly
-                raise PermissionError("pin_wrong")
-            c.pop("simple", None)
-            conf.pop("simple", None)
+                wrong = True
+            else:
+                c.pop("simple", None)
+                conf.pop("simple", None)
+    if wrong:
+        time.sleep(1)  # not tried through quickly (outside the file lock)
+        raise PermissionError("pin_wrong")
 
 
 # The parts after this one, loaded now that all of it is there: the next first, which loads the one after

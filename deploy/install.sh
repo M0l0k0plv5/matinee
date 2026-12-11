@@ -28,7 +28,7 @@ echo "==> Installing packages"
 # (libva-utils) tells which videos the graphics chip decodes: the others Jellyfin converts
 INTEL="" TIME=systemd-timesyncd
 for d in /sys/bus/pci/devices/*; do  # an Intel graphics chip (PCI class 03, vendor 8086), before lspci is installed
-  case "$(cat "$d/class" 2>/dev/null)" in 0x03*) [ "$(cat "$d/vendor")" = 0x8086 ] && INTEL=1;; esac
+  case "$(cat "$d/class" 2>/dev/null)" in 0x03*) [ "$(cat "$d/vendor" 2>/dev/null)" = 0x8086 ] && INTEL=1;; esac
 done
 if command -v pacman >/dev/null 2>&1; then
   POOL=arch
@@ -57,7 +57,7 @@ elif command -v apt-get >/dev/null 2>&1; then
   dpkg --compare-versions "${mpv_version#*:}" ge 0.38 ||
     { echo "!! mpv ${mpv_version:-none} here, Matinee needs 0.38 or newer: Debian 13 (or LMDE 7) or Ubuntu 26.04 (or one made from it) is needed" >&2; exit 1; }
   py="$(candidate python3)"
-  dpkg --compare-versions "$py" ge 3.12 ||
+  dpkg --compare-versions "${py#*:}" ge 3.12 ||
     { echo "!! Python $py here, Matinee needs 3.12 or newer: Debian 13 (trixie) or newer is needed" >&2; exit 1; }
   # systemd-timesyncd for the exact time below, unless another time service is there already
   TIME=systemd-timesyncd
@@ -127,36 +127,44 @@ else
 fi
 python3 -c 'import sys; sys.exit(sys.version_info < (3, 12))' ||
   { echo "!! $(python3 --version 2>&1) here, Matinee needs Python 3.12 or newer" >&2; exit 1; }
-# the packages only, nothing set up: CI (.github/workflows/distros.yml) checks every distribution still has them all
+# the packages only, nothing set up: for automated package checks
 [ -z "${KINO_PACKAGES_ONLY:-}" ] || { echo "==> Packages installed (KINO_PACKAGES_ONLY: nothing set up)"; exit 0; }
 
 echo "==> Bluetooth for remotes"
+# openSUSE keeps vendor BlueZ defaults in /usr/etc/bluetooth until copied to /etc/bluetooth
+for bt_conf in input.conf main.conf; do
+  if [ ! -f "/etc/bluetooth/$bt_conf" ] && [ -f "/usr/etc/bluetooth/$bt_conf" ]; then
+    sudo install -d /etc/bluetooth
+    sudo cp "/usr/etc/bluetooth/$bt_conf" "/etc/bluetooth/$bt_conf"
+  fi
+done
+bt_changed=""
 # Fire TV remotes pair without storing a key ("not bonded"); BlueZ only lets such a keyboard in with
 # ClassicBondedOnly=false. The price: someone within Bluetooth range pretending to be the remote could type.
 if [ -f /etc/bluetooth/input.conf ] && ! grep -q '^ClassicBondedOnly=false' /etc/bluetooth/input.conf; then
-  sudo cp /etc/bluetooth/input.conf /etc/bluetooth/input.conf.kino-backup
+  [ -e /etc/bluetooth/input.conf.kino-backup ] || sudo cp /etc/bluetooth/input.conf /etc/bluetooth/input.conf.kino-backup
   sudo sed -i -E 's/^#?ClassicBondedOnly=.*/ClassicBondedOnly=false/' /etc/bluetooth/input.conf
   grep -q '^ClassicBondedOnly=false' /etc/bluetooth/input.conf || echo 'ClassicBondedOnly=false' | sudo tee -a /etc/bluetooth/input.conf >/dev/null
+  bt_changed=1
 fi
 # Xbox controllers (Bluetooth LE): Privacy=device lets one find the TV computer again by the address it paired with,
 # JustWorksRepairing=always lets one that lost its key pair again by itself instead of being turned away
 # ("authentication failure"), as they do after pairing with another device. The price: a device pretending to be one
 # paired before could pair in its place without being asked.
 if [ -f /etc/bluetooth/main.conf ]; then
-  changed=""
   for setting in "Privacy = device" "JustWorksRepairing = always"; do
     key=${setting%% *}
     grep -qE "^$key *= *${setting##* }\$" /etc/bluetooth/main.conf && continue
-    [ -n "$changed" ] || sudo cp /etc/bluetooth/main.conf /etc/bluetooth/main.conf.kino-backup
-    changed=1
+    [ -e /etc/bluetooth/main.conf.kino-backup ] || sudo cp /etc/bluetooth/main.conf /etc/bluetooth/main.conf.kino-backup
+    bt_changed=1
     if grep -qE "^#? *$key *=" /etc/bluetooth/main.conf; then
       sudo sed -i -E "0,/^#? *$key *=.*/s//$setting/" /etc/bluetooth/main.conf
     else
       sudo sed -i -E "0,/^\[General\]/s//[General]\n$setting/" /etc/bluetooth/main.conf
     fi
   done
-  [ -z "$changed" ] || sudo systemctl try-restart bluetooth.service
 fi
+[ -z "$bt_changed" ] || sudo systemctl try-restart bluetooth.service
 sudo systemctl enable --now bluetooth.service 2>/dev/null || echo "   (no Bluetooth adapter yet: plug one in, then run this again)"
 # speakers and headphones in their stereo sound only: Matinee puts deploy/wireplumber-bluetooth.conf in place itself
 # UPower asks a Bluetooth remote for its battery every 30 seconds (a HID GET_REPORT): the remote is woken from its
@@ -177,7 +185,10 @@ echo "==> Wi-Fi from the TV (NetworkManager)"
 # until the network is chosen on the TV (over SSH: connect again then).
 if ! systemctl is-active --quiet NetworkManager; then
   others=""
-  for unit in systemd-networkd iwd dhcpcd netctl wpa_supplicant@wlan0; do
+  # on Ubuntu, netplan keeps Ethernet on systemd-networkd while NetworkManager handles Wi-Fi
+  candidates="iwd dhcpcd netctl wpa_supplicant@wlan0"
+  [ -d /etc/netplan ] || candidates="systemd-networkd $candidates"
+  for unit in $candidates; do
     systemctl is-active --quiet "$unit" 2>/dev/null && others="$others $unit"
   done
   if [ -z "$others" ]; then
@@ -190,11 +201,18 @@ if ! systemctl is-active --quiet NetworkManager; then
     echo "   (left as it is: Matinee offers no Wi-Fi settings without NetworkManager)"
   fi
 fi
-# what Matinee's user may change of the network: anything NetworkManager offers, also while its session is not the
-# active one (polkit lets only the active one by itself)
+# what Matinee's user may change of the network: scanning, joining and forgetting Wi-Fi, also while its session is not
+# the active one (polkit lets only the active one by itself)
 sudo mkdir -p /etc/polkit-1/rules.d
 printf '%s\n' "polkit.addRule(function (action, subject) {" \
-  "  if (action.id.indexOf(\"org.freedesktop.NetworkManager.\") === 0 && subject.user === \"$USER_NAME\") return polkit.Result.YES;" \
+  "  var allowed = {" \
+  "    \"org.freedesktop.NetworkManager.network-control\": 1," \
+  "    \"org.freedesktop.NetworkManager.wifi.scan\": 1," \
+  "    \"org.freedesktop.NetworkManager.enable-disable-wifi\": 1," \
+  "    \"org.freedesktop.NetworkManager.settings.modify.system\": 1," \
+  "    \"org.freedesktop.NetworkManager.settings.modify.own\": 1" \
+  "  };" \
+  "  if (allowed[action.id] && subject.user === \"$USER_NAME\") return polkit.Result.YES;" \
   "});" | sudo tee /etc/polkit-1/rules.d/50-kino-network.rules >/dev/null
 
 echo "==> Switching the TV's input over HDMI-CEC"

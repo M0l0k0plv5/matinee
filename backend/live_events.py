@@ -39,25 +39,29 @@ class WebSocket:
         secure = u.scheme in ("https", "wss")
         port = u.port or (443 if secure else 80)
         sock = socket.create_connection((u.hostname, port), timeout=30)
-        if secure:
-            sock = ssl.create_default_context().wrap_socket(sock, server_hostname=u.hostname)
-        key = base64.b64encode(os.urandom(16)).decode()
-        host = u.hostname if u.port is None else f"{u.hostname}:{u.port}"
-        sock.sendall((
-            f"GET {u.path}?{u.query} HTTP/1.1\r\nHost: {host}\r\nUpgrade: websocket\r\nConnection: Upgrade\r\n"
-            f"Sec-WebSocket-Key: {key}\r\nSec-WebSocket-Version: 13\r\n"
-            + "".join(f"{k}: {v}\r\n" for k, v in headers) + "\r\n"
-        ).encode())
-        buf = b""
-        while b"\r\n\r\n" not in buf:
-            chunk = sock.recv(4096)
-            if not chunk:
-                raise OSError("connection closed during handshake")
-            buf += chunk
-        head, self.buf = buf.split(b"\r\n\r\n", 1)
-        status = head.split(b"\r\n", 1)[0]
-        if b" 101 " not in status:
-            raise OSError(f"WebSocket rejected: {status.decode(errors='replace')}")
+        try:
+            if secure:
+                sock = ssl.create_default_context().wrap_socket(sock, server_hostname=u.hostname)
+            key = base64.b64encode(os.urandom(16)).decode()
+            host = u.hostname if u.port is None else f"{u.hostname}:{u.port}"
+            sock.sendall((
+                f"GET {u.path}?{u.query} HTTP/1.1\r\nHost: {host}\r\nUpgrade: websocket\r\nConnection: Upgrade\r\n"
+                f"Sec-WebSocket-Key: {key}\r\nSec-WebSocket-Version: 13\r\n"
+                + "".join(f"{k}: {v}\r\n" for k, v in headers) + "\r\n"
+            ).encode())
+            buf = b""
+            while b"\r\n\r\n" not in buf:
+                chunk = sock.recv(4096)
+                if not chunk:
+                    raise OSError("connection closed during handshake")
+                buf += chunk
+            head, self.buf = buf.split(b"\r\n\r\n", 1)
+            status = head.split(b"\r\n", 1)[0]
+            if b" 101 " not in status:
+                raise OSError(f"WebSocket rejected: {status.decode(errors='replace')}")
+        except BaseException:
+            sock.close()
+            raise
         self.sock = sock
         self.parts = []
 
@@ -346,6 +350,7 @@ def ws_loop():
     delay, first = min(2, RETRY_MAX), True
     while True:
         ready.wait()
+        ws = None
         try:
             epoch = server_epoch
             url = core.SERVER.replace("http", "ws", 1) + f"/socket?deviceId={state['device_id']}"
@@ -390,6 +395,9 @@ def ws_loop():
                     badges_cache.clear()  # an episode added or gone: counted again
         except Exception as e:
             log_net(f"Live connection to Jellyfin lost: {e}", e)
+        finally:
+            if ws is not None:
+                ws.close()
         time.sleep(delay)
         delay = min(delay * 2, RETRY_MAX * 2)
 

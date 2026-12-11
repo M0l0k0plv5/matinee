@@ -8,7 +8,9 @@ Object.assign(views, {
   // The settings: a list, each line its name and on the right what it is set to. OK opens the choice (or
   // does what the line says); what a line means stands beside the list while it has the focus.
   async settings({ part: which = "general" } = {}) {
+    const gen = renderGen;
     const [s, ndS, absS, pfS] = await Promise.all([fetch("/settings").then((r) => r.json()), musicSession(true), bookSession(true), podSession(true)]);
+    if (gen !== renderGen) return;
     SIMPLE = !!s.simple;
     if (SIMPLE && !SIMPLE_PARTS.has(which)) which = "general"; // the apps' own, the account: not with the simple settings
     settingChoices = {};
@@ -218,18 +220,22 @@ Object.assign(views, {
   // Subtitles for a movie or an episode from the internet, through Jellyfin (backend/library.py, subtitle_search): in the
   // subtitle language of the settings, or the other one; OK on one has Jellyfin download it
   async subsearch({ id, name, lang = "" }) {
+    const gen = renderGen;
     view.innerHTML = `${settingsSide(G.captions, t("findSubtitlesHint"))}<div class="grid-page settings"><h1>${esc(name)}</h1>
       <div id="sublist"><div class="hint">${t("subsLooking")}</div></div></div>`;
     const r = await fetch(`/subtitles/search?id=${encodeURIComponent(id)}&lang=${encodeURIComponent(lang)}`);
     const data = await r.json().catch(() => ({}));
+    if (gen !== renderGen) return;
     if (!r.ok) throw new Error(data.error || t("subsFailed"));
+    const box = $("#sublist");
+    if (!box) return;
     const chips = [["de", "Deutsch"], ["en", "English"], ["fr", "Français"], ["es", "Español"], ["nl", "Nederlands"]].map(([v, label]) =>
       `<div class="chip f${data.lang === v ? " sel" : ""}" tabindex="-1" data-k="sublang-${v}" data-action="sublangopt" data-val="${v}">${label}</div>`).join("");
     const rows = data.items.map((s, i) => srow(`sub-${i}`, s.name || s.provider,
       esc([s.match && t("subsMatch"), s.forced && t("subsForced"), s.hearing && "SDH", s.format.toUpperCase(), s.provider,
         s.downloads != null && `${s.downloads} ↓`].filter(Boolean).join(" · ")),
       `data-action="subget" data-id="${esc(id)}" data-sub="${esc(s.id)}"`, t("subsGetHint"))).join("");
-    $("#sublist").innerHTML = `<div class="chips">${chips}</div>${rows ? `<div class="slist">${rows}</div>`
+    box.innerHTML = `<div class="chips">${chips}</div>${rows ? `<div class="slist">${rows}</div>`
       : `<div class="hint">${t("subsNone")}</div>`}`;
   },
 

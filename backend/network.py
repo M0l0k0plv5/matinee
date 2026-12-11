@@ -104,6 +104,8 @@ def wifi_connect(ssid, password=None):
 
 
 def wifi_forget(ssid):
+    if ssid not in wifi_known():
+        return False
     return nmcli("connection", "delete", "id", ssid)[1]
 
 

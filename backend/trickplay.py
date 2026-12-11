@@ -79,6 +79,8 @@ class Previews:
         try:
             jpg = jf(self.path.format(tile=tile), raw=True).body
             w, h = jpeg_size(jpg)  # the last tile may hold fewer rows
+            if i.get("Width", 0) <= 0 or i.get("Height", 0) <= 0 or w < i["Width"] or h < i["Height"]:
+                raise ValueError("bad trickplay size")
             part = self.dir / f"part-{tile}-{height}"
             part.mkdir()
             subprocess.run(["ffmpeg", "-loglevel", "error", "-f", "jpeg_pipe", "-i", "pipe:0", "-vf",

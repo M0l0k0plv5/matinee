@@ -1,10 +1,12 @@
 """Navidrome, Audiobookshelf and Podfetch: their clients, and adding them from the settings."""
 import base64
 import hashlib
+import ipaddress
 import json
 import os
 import queue
 import re
+import socket
 import sys
 import threading
 import time
@@ -371,20 +373,61 @@ def pf_recent():
     return {"begun": begun, "heard": heard, "latest": latest}
 
 
+PF_IMAGE_TYPES = ("image/jpeg", "image/png", "image/webp", "image/gif", "image/avif")
+
+
+def _pf_public_host(host):
+    """True when host resolves only to public addresses (blocks SSRF from external RSS cover URLs)."""
+    if not host:
+        return False
+    try:
+        infos = socket.getaddrinfo(host, None, type=socket.SOCK_STREAM)
+    except OSError:
+        return False
+    for _, _, _, _, sa in infos:
+        ip = ipaddress.ip_address(sa[0])
+        if ip.is_private or ip.is_loopback or ip.is_link_local or ip.is_multicast or ip.is_reserved or ip.is_unspecified:
+            return False
+    return bool(infos)
+
+
+class _SafeCoverRedirect(urllib.request.HTTPRedirectHandler):
+    """Strip Podfetch Authorization on cross-host redirects and reject private targets."""
+
+    def __init__(self, own_host):
+        self.own_host = own_host
+
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        u = urllib.parse.urlsplit(newurl)
+        if u.scheme not in ("http", "https"):
+            raise urllib.error.HTTPError(newurl, code, "blocked redirect", headers, fp)
+        if u.hostname != self.own_host and not _pf_public_host(u.hostname):
+            raise urllib.error.HTTPError(newurl, code, "blocked redirect", headers, fp)
+        nxt = super().redirect_request(req, fp, code, msg, headers, newurl)
+        if nxt and u.hostname != self.own_host:
+            nxt.remove_header("Authorization")
+        return nxt
+
+
 def pf_cover(pid):
     """A podcast's picture: (content type, bytes), from Podfetch (signed in) or from where its feed has it."""
     url = pf_covers.get(pid)
     if url is None:
         url = pf_covers.get(pf_podcast(pfj(f"/api/v1/podcasts/{pid}"))["id"], "")
     url = pf_url(url)
-    if not url.startswith(("http://", "https://")):
+    u = urllib.parse.urlsplit(url)
+    if u.scheme not in ("http", "https") or not u.hostname:
         raise LookupError(pid)
-    own = urllib.parse.urlsplit(url).hostname == urllib.parse.urlsplit(PF_SERVER).hostname
+    own_host = urllib.parse.urlsplit(PF_SERVER).hostname
+    own = u.hostname == own_host
+    if not own and not _pf_public_host(u.hostname):
+        raise LookupError(pid)
     headers = {"User-Agent": "Matinee", **(pf_auth_header(PF.get("username"), pf_password()) if own else {})}
-    with urllib.request.urlopen(urllib.request.Request(url, headers=headers), timeout=15) as r:
-        ctype = r.headers.get("Content-Type", "")
+    opener = urllib.request.build_opener(_SafeCoverRedirect(own_host))
+    with opener.open(urllib.request.Request(url, headers=headers), timeout=15) as r:
+        ctype = (r.headers.get("Content-Type") or "").split(";", 1)[0].strip().lower()
         data = r.read(10_000_001)
-    if not ctype.startswith("image/") or len(data) > 10_000_000:
+    if ctype not in PF_IMAGE_TYPES or len(data) > 10_000_000:
         raise LookupError(pid)
     return ctype, data
 
@@ -396,7 +439,7 @@ def pf_play(episode_id, at=None):
     x = pfj(f"/api/v1/episodes/{urllib.parse.quote(episode_id, safe='')}")
     e = x.get("podcastEpisode") or {}
     url = pf_url(e.get("local_url") or e.get("url"))
-    if not url:
+    if urllib.parse.urlsplit(url).scheme not in ("http", "https"):
         raise LookupError(episode_id)
     try:
         podcast = pf_podcast(pfj(f"/api/v1/podcasts/{urllib.parse.quote(str(e.get('podcast_id')), safe='')}"))

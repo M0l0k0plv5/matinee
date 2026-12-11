@@ -27,6 +27,7 @@ served_lock = threading.Lock()
 class PhoneHandler(BaseHTTPRequestHandler):
     server_version = "remote"
     sys_version = ""
+    timeout = 15
 
     def log_message(self, *_):
         pass
@@ -58,6 +59,9 @@ class PhoneHandler(BaseHTTPRequestHandler):
         self.send_header("X-Content-Type-Options", "nosniff")
         self.send_header("Referrer-Policy", "no-referrer")
         self.send_header("X-Frame-Options", "DENY")
+        self.send_header("Content-Security-Policy",
+                         "default-src 'self'; script-src 'self'; style-src 'unsafe-inline'; img-src 'self' data: https:; "
+                         "connect-src 'self' http: https:; base-uri 'none'; form-action 'none'; frame-ancestors 'none'")
         self.end_headers()
         if body:
             self.wfile.write(data)

@@ -68,9 +68,12 @@ function followPlayback() {
       // progress shown
       if (current.name === "ownchannels" && s.itemId?.startsWith("tv:live-")) {
         // zapped through the channels: back on the one watched last
-        const id = s.itemId.slice(8);
-        setTimeout(() => { current.offsets = keepOffsets(); render(current, `live-${id}`, view.scrollTop); }, 800);
-      } else setTimeout(refresh, 800);
+        const id = s.itemId.slice(8), gen = renderGen;
+        setTimeout(() => { if (gen !== renderGen) return; current.offsets = keepOffsets(); render(current, `live-${id}`, view.scrollTop); }, 800);
+      } else {
+        const gen = renderGen;
+        setTimeout(() => { if (gen === renderGen) refresh(); }, 800);
+      }
       return;
     }
     timer = setTimeout(tick, seen ? 700 : 1500);

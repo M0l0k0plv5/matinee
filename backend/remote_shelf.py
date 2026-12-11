@@ -39,7 +39,7 @@ def smaller(data):
     if not shutil.which("ffmpeg"):
         return None
     try:
-        r = subprocess.run(["ffmpeg", "-loglevel", "error", "-i", "pipe:0", "-vf", f"scale={THUMB * 2}:-2", "-frames:v", "1",
+        r = subprocess.run(["ffmpeg", "-loglevel", "error", "-protocol_whitelist", "pipe", "-i", "pipe:0", "-vf", f"scale={THUMB * 2}:-2", "-frames:v", "1",
                             "-q:v", "6", "-f", "mjpeg", "pipe:1"], input=data, capture_output=True, timeout=20)
     except (OSError, subprocess.SubprocessError):
         return None

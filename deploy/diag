@@ -9,10 +9,19 @@ KINO="$(cd "$(dirname "$0")/.." && pwd)"
 CONF="${XDG_CONFIG_HOME:-$HOME/.config}/kino"
 STAMP="$(date +%Y%m%d-%H%M%S)"
 NAME="kino-diag-$(uname -n)-$STAMP"  # uname: Arch has no hostname command without inetutils
-OUT="${KINO_DIAG_DIR:-/tmp}/$NAME"
 export XDG_RUNTIME_DIR="${XDG_RUNTIME_DIR:-/run/user/$(id -u)}"  # PipeWire's and Wayland's sockets, from ssh too
 umask 077  # the logs are for Matinee's user alone, while they are collected too
-mkdir -p "$OUT" || exit 1
+if [ -n "${KINO_DIAG_DIR:-}" ]; then
+  BASE="$KINO_DIAG_DIR"
+  OUT="$BASE/$NAME"
+  mkdir -p "$OUT" || exit 1
+else
+  WORK="$(mktemp -d /tmp/kino-diag.XXXXXX)" || exit 1
+  trap 'rm -rf "$WORK"' EXIT
+  BASE=/tmp
+  OUT="$WORK/$NAME"
+  mkdir "$OUT" || exit 1
+fi
 
 # each into a file of its own, never longer than 20 s (a hung Bluetooth or network tool must not hang this)
 run() {
@@ -29,13 +38,14 @@ run() {
   echo "uptime:   $(uptime)"
   echo "system:   $(. /etc/os-release 2>/dev/null; echo "${PRETTY_NAME:-unknown}")"
   echo "kernel:   $(uname -srm)"
-  echo "kino:     $(git -C "$KINO" describe --tags --always --dirty 2>&1)"
-  echo "branch:   $(git -C "$KINO" rev-parse --abbrev-ref HEAD 2>&1) tracking $(git -C "$KINO" rev-parse --abbrev-ref '@{u}' 2>&1)"
-  echo "last:     $(git -C "$KINO" log -1 --format='%h %cs %s' 2>&1)"
-  P="$KINO/.git/kino-update"
   if [ -f "$KINO/RELEASE" ] && [ ! -e "$KINO/.git" ]; then  # installed from packages: no checkout to ask
     echo "package:  $(cat "$KINO/RELEASE")"
     P="${XDG_STATE_HOME:-$HOME/.local/state}/kino/update"
+  else
+    echo "kino:     $(git -C "$KINO" describe --tags --always --dirty 2>&1)"
+    echo "branch:   $(git -C "$KINO" rev-parse --abbrev-ref HEAD 2>&1) tracking $(git -C "$KINO" rev-parse --abbrev-ref '@{u}' 2>&1)"
+    echo "last:     $(git -C "$KINO" log -1 --format='%h %cs %s' 2>&1)"
+    P="$KINO/.git/kino-update"
   fi
   for f in from to tries bad; do [ -f "$P/$f" ] && echo "update $f: $(cat "$P/$f")"; done
 } > "$OUT/summary.txt"
@@ -100,6 +110,7 @@ for name in sorted(os.listdir(conf)) if os.path.isdir(conf) else []:
     print(f"{os.path.getsize(os.path.join(conf, name)):>10}  {name}")
 PY
 
-tar -czf "$OUT.tar.gz" -C "$(dirname "$OUT")" "$NAME" && rm -rf "$OUT"
-chmod 600 "$OUT.tar.gz"
-echo "$OUT.tar.gz"
+ARCHIVE="$BASE/$NAME.tar.gz"
+tar -czf "$ARCHIVE" -C "$(dirname "$OUT")" "$NAME" && rm -rf "$OUT"
+chmod 600 "$ARCHIVE"
+echo "$ARCHIVE"

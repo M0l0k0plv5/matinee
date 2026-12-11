@@ -47,16 +47,17 @@ document.addEventListener("keydown", (e) => {
   if (!reader.hidden) return readerKey(e);
   if (!options.hidden) return optionsKey(e);
   if (!volumeBox.hidden) return volumeKey(e);
+  if (!current) return;
   // a Mac's shortcuts (Ctrl on a PC's keyboard): ⌘F the search of the part one is in, ⌘, the settings, ⌘[ and ⌘← back,
   // ⌘1 … ⌘9 the apps, ⌘+ ⌘− ⌘0 the size
   if ((e.metaKey || e.ctrlKey) && !e.altKey && SIZE_KEYS[e.key]) {
     e.preventDefault();
-    if (!e.repeat) sizeKey(SIZE_KEYS[e.key]);
+    if (!e.repeat && !polling) sizeKey(SIZE_KEYS[e.key]);
     return;
   }
   if ((e.metaKey || e.ctrlKey) && !e.altKey && !e.shiftKey && SHORTCUTS[e.key]) {
     e.preventDefault();
-    if (!e.repeat) SHORTCUTS[e.key]();
+    if (!e.repeat && !polling && !["welcome", "pin", "svcentry"].includes(current.name)) SHORTCUTS[e.key]();
     return;
   }
   if ((e.key === "ArrowUp" || e.key === "ArrowDown") && el?.closest(".nowplaying .np-buttons") && bookChapter(e.key === "ArrowDown" ? 1 : -1)) {

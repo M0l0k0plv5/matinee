@@ -359,7 +359,7 @@ def find_remote_subs(p):
     """The info panel's "Find Subtitles…" (in a thread of its own): those of the subtitle language set first, then
     the other's; Player.show_remote_subs puts them into the panel."""
     lang = setting("sublang") if setting("sublang") in SUB_SEARCH_LANGS else core.LANG
-    names = dict(zip(SUB_SEARCH_LANGS, ("Deutsch", "English")))
+    names = {"de": "Deutsch", "en": "English", "fr": "Français", "es": "Español", "nl": "Nederlands"}
     try:
         found = [(x, s) for x in [lang, *(x for x in SUB_SEARCH_LANGS if x != lang)]
                  for s in subtitle_search(p["item"]["Id"], x)[:REMOTE_SUBS_SHOWN]]

@@ -4,8 +4,8 @@
 # Cmd+Q closes the window and ends the backend with it. Its log: ~/Library/Logs/Matinee.log.
 # Needs Python 3, mpv and Chromium, e.g.:
 #   brew install python mpv && brew install --cask ungoogled-chromium
-# A second Matinee beside the first (another checkout, to try it out): KINO_NAME="Matinee" ./deploy/macos-app.sh makes
-# ~/Applications/Matinee.app, with a port, settings, Chromium profile and log of its own (KINO_PORT, 8766 if not set).
+# A second Matinee beside the first (another checkout, to try it out): KINO_NAME="Matinee 2" ./deploy/macos-app.sh makes
+# ~/Applications/Matinee 2.app, with a port, settings, Chromium profile and log of its own (KINO_PORT, 8766 if not set).
 set -eu
 DIR="$(cd "$(dirname "$0")/.." && pwd)"
 NAME="${KINO_NAME:-Matinee}"
@@ -13,8 +13,10 @@ APP="${KINO_APP:-$HOME/Applications/$NAME.app}"
 SLUG="$(printf %s "$NAME" | tr 'A-Z' 'a-z' | tr -cs 'a-z0-9' '-' | sed 's/^-*//; s/-*$//')"
 # the first Matinee keeps the usual places; a second one gets its own, or both would share port, settings and profile
 OWN=""
-if [ "$SLUG" != kino ]; then
-  OWN="export KINO_PORT=${KINO_PORT:-8766}
+if [ "$SLUG" != matinee ]; then
+  PORT_NUM="${KINO_PORT:-8766}"
+  case "$PORT_NUM" in ''|*[!0-9]*) echo "!! Invalid KINO_PORT: $PORT_NUM" >&2; exit 1;; esac
+  OWN="export KINO_PORT=$PORT_NUM
 export XDG_CONFIG_HOME=\"\$HOME/.config/$SLUG\"
 export XDG_CACHE_HOME=\"\$HOME/.cache/$SLUG\"
 export XDG_STATE_HOME=\"\$HOME/.local/state/$SLUG\""
@@ -73,7 +75,7 @@ LOG="\$HOME/Library/Logs/$NAME.log"
 mkdir -p "\$(dirname "\$LOG")"
 # the log kept small: past 5 MB it starts anew at the next start, the one before kept with .1 added
 if [ -f "\$LOG" ] && [ "\$(stat -f %z "\$LOG")" -gt 5000000 ]; then mv -f "\$LOG" "\$LOG.1"; fi
-"$DIR/kino" --window >>"\$LOG" 2>&1 || osascript -e 'display alert "$NAME" message "$NAME stopped with an error. See ~/Library/Logs/$NAME.log." as critical' >/dev/null 2>&1
+"$DIR/kino" --window >>"\$LOG" 2>&1 || osascript -e 'on run argv' -e 'display alert (item 1 of argv) message ((item 1 of argv) & " stopped with an error. See ~/Library/Logs/" & (item 1 of argv) & ".log.") as critical' -e 'end run' "$NAME" >/dev/null 2>&1
 LAUNCHER
 chmod +x "$APP/Contents/MacOS/Matinee"
 /System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister -f "$APP" || true

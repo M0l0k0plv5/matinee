@@ -57,7 +57,9 @@ function liveCard(c, key = `live-${c.id}`) {
 let tvNow = new Map(), tvNowTimer = null;
 async function showTvNow() {
   clearTimeout(tvNowTimer);
+  const gen = renderGen;
   const now = await getJson("/tv/now");
+  if (gen !== renderGen) return;
   if (now) tvNow = new Map(Object.entries(now));
   const cards = view.querySelectorAll("[data-action=tvlive]");
   for (const card of cards) {
@@ -74,7 +76,7 @@ async function showTvNow() {
     }
     if (pic && art.querySelector(".now-pic")?.getAttribute("src") !== pic) {
       art.querySelector(".now-pic")?.remove();
-      art.insertAdjacentHTML("afterbegin", `<img class="now-pic" src="${pic}" decoding="async" alt="">`);
+      art.insertAdjacentHTML("afterbegin", `<img class="now-pic" src="${esc(pic)}" decoding="async" alt="">`);
       // the channel's name moves to the corner only once there is a picture: one that cannot be had leaves it as it was
       const img = art.querySelector(".now-pic");
       img.addEventListener("load", () => art.classList.add("showing"), { once: true });
