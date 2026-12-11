@@ -19,21 +19,23 @@ The TV writes its choices into `config.json`:
 
 | Key | Values (default first) | What it does |
 | --- | --- | --- |
-| `language` | system locale, `en`, `de` | UI, player overlays, preferred audio and subtitle languages |
-| `device_name` | the TV computer: `TV` (`Fernseher` in German); a Mac: its name; else the host's | what other Matinees offer this one as ("Continue on"), and its name in Jellyfin's dashboard; set by hand; kept to ASCII (umlauts as ae, oe, ue, other accents dropped: `Café` becomes `Cafe`) |
+| `language` | system locale, `en`, `de`, `fr`, `es`, `nl` | UI, player overlays, preferred audio and subtitle languages |
+| `device_name` | the TV computer: `TV` (in its language); a Mac: its name; else the host's | what other Matinees offer this one as ("Continue on"), and its name in Jellyfin's dashboard; set by hand; kept to ASCII (umlauts as ae, oe, ue, other accents dropped: `Café` becomes `Cafe`) |
 | `quality` | `auto`, `original`, `20`, `8`, `4`, `2` | streaming quality (see below) |
-| `audio` | `auto`, `de`, `en`, `original` | audio language of movies and shows (`auto`: Matinee's language) |
+| `audio` | `auto`, `de`, `en`, `fr`, `es`, `nl`, `original` | audio language of movies and shows (`auto`: Matinee's language) |
 | `subtitles` | `off`, `auto`, `always` | `off`: every start without, not even forced ones; turned on in the player, they stay for that playback only. `auto`: only when the audio is in another language (forced ones always) |
-| `sublang` | `auto`, `de`, `en` | subtitle language (`auto`: Matinee's language) |
+| `sublang` | `auto`, `de`, `en`, `fr`, `es`, `nl` | subtitle language (`auto`: Matinee's language) |
 | `substyle` | `outline`, `box` | subtitles with a dark edge, or on a dark box (styled ASS subtitles keep their own look) |
+| `subsize` | `normal`, `small`, `large` | subtitle text size in the player |
 | `moviesound` | `level`, `original` | `level` lifts the quiet parts of a film's sound |
 | `ask` | `3`, `2`, `5`, `off` | "Still watching?" after that many episodes without a key |
 | `spoilers` | `show`, `hide` | episodes not watched yet: their still and text, or a blurred still and no text |
 | `badges` | `all`, `missing`, `off` | whether shows and seasons have all their aired episodes: `✓ 13` or `11/13` on their posters and seasons, missing episodes dimmed in a season; `missing` shows only the incomplete ones. Needs Jellyfin to list missing episodes (a metadata provider's placeholders, and *Display missing episodes* in the user's profile) |
-| `effects` | `auto`, `full`, `light` | `light` (Reduced) leaves out the frosted glass, the pictures at the top and the covers' walls, nothing drifts and moves are quicker, for weak graphics chips; the blurred backdrop behind everything and a film's or show's own picture on its page and on Jellyfin's start stay. `auto` chooses it on a computer with at most four cores or 4 GB of memory. `plain` and `black` from older versions count as `light` |
+| `effects` | `auto`, `full`, `calm`, `light` | `calm` leaves out the pictures at the top and the covers' walls while keeping glass; `light` (Reduced) also leaves out frosted glass and gliding, for weak graphics chips. `auto` chooses `light` on a computer with at most four cores or 4 GB of memory. `plain` and `black` from older versions count as `light` |
 | `size` | `auto`, `tv`, `desk` | how large everything is drawn: `tv` for the sofa, `desk` three quarters as large with more on the screen, for a Mac or laptop seen from close by; `auto` is `tv` on the TV computer, `desk` elsewhere |
 | `textsize` | `normal`, `large` | every text 15 % larger, the room around it as it is |
 | `motion` | `full`, `less` | `less`: pages, rows and the focus change at once, without springs, glides, the start's zoom or drifting pictures; the busy rings still turn. Also when the system asks for less motion |
+| `phoneremote` | `off`, `on` | the phone remote served by this device in the home network, on port 8767 (`KINO_PHONE_PORT`), with its address as a QR code in the settings; `off` if not set |
 | `sync` | `on`, `off` | the settings, the tracks chosen for a show and what was hidden kept alike on every device of the Jellyfin user ([features](features.md#everywhere)) |
 | `sounds` | `medium`, `low`, `high`, `off` | a soft click for each step of the focus, and how loud |
 | `soundkind` | `click`, `tap`, `wood`, `glass`, `soft` | what that click sounds like |
@@ -41,6 +43,8 @@ The TV writes its choices into `config.json`:
 | `audiosync` | `{"<Bluetooth address>" or "default": ms}` | the sound earlier on that output (50 to 300 ms), for Bluetooth lag |
 | `framerate` | `on`, `off` | switch the screen to the film's frame rate |
 | `screensaver` | `10`, `5`, `30`, `off` | minutes until the clock |
+| `autooff` | `off`, `1`, `2`, `4` | hours of inactivity until the TV computer shuts down |
+| `startwith` | `menu`, `last`, `live` | what Matinee opens on start: main menu, last section, or last own channel |
 | `saverweather` | `on`, `off` | the weather under the clock (`weather`: a place, chosen on the TV) |
 | `sleepend` | `stop`, `poweroff` | what the sleep timer does at its end (power off: thin client only) |
 | `scrobble` | `on`, `off` | tell Navidrome what was heard |
@@ -50,6 +54,10 @@ The TV writes its choices into `config.json`:
 | `maxage` | `off`, `0`, `6`, `12`, `16` | the age limit (Settings → System): films and shows rated above it are left out of everything Matinee shows and are not played; episodes take their series' rating, titles without one stay. Cannot be changed while the simple settings are on. Of the device |
 | `navidrome` | `{"server":…, "username":…}` | music ([setup](setup.md#signing-in)) |
 | `audiobookshelf` | `{"server":…}` | audiobooks ([setup](setup.md#signing-in)) |
+| `podfetch` | `{"server":…, "username":…}` | podcasts ([setup](setup.md#signing-in)) |
+| `tvoff` | `["<channel id>", …]` | own channels hidden from the channel list |
+| `menupicture` | Jellyfin item ID | fixed backdrop image for the main menu |
+| `welcomed` | `true` | set once the first-start setup has been completed |
 
 One's own channels need nothing in `config.json`; the one watched last is in `~/.config/kino/tv.json`. With `sync` on,
 the settings, `tracks.json` and `hidden.json` are kept alike with the other devices of the Jellyfin user; `sync.json`
@@ -58,8 +66,9 @@ holds when each of them last changed here.
 ## Account
 
 Moving the account to another device (Settings → Account) takes `config.json` (but for the device's own keys: `effects`,
-`textsize`, `size`, `quality`, `framerate`, `display`, `thin_client`, `sleepend`, `autooff`, `autoupdate`, `audiosync`,
-`simple`), and `tv.json`, `hidden.json`, `tracks.json` and the sign-ins to Navidrome, Audiobookshelf and
+`textsize`, `size`, `quality`, `framerate`, `display`, `thin_client`, `sleepend`, `autooff`, `autoupdate`, `updatecheck`,
+`audiosync`, `simple`, `volume`, `device_name`, `hdmi_inputs`, `welcomed`, `maxage`, `phoneremote`), and `tv.json`,
+`hidden.json`, `tracks.json` and the sign-ins to Navidrome, Audiobookshelf and
 Podfetch. Jellyfin gets a token of its own for the device. Signing out removes all of that and keeps the device's own
 keys and `language`.
 
@@ -69,8 +78,8 @@ connects out, so a Mac whose firewall lets nothing in can send but not receive.
 
 ## Language
 
-`language` is `en` or `de`. Without it, Matinee follows the system locale. It sets the UI language, the player overlays
-and the preferred audio and subtitle languages.
+`language` is `en`, `de`, `fr`, `es` or `nl`. Without it, Matinee follows the system locale. It sets the UI language,
+the player overlays and the preferred audio and subtitle languages.
 
 ## Streaming quality
 
@@ -87,7 +96,7 @@ bitrate at that many Mbit/s without measuring. `"original"` always plays the fil
 
 ## Other devices on the TV
 
-`"hdmi_inputs": [{"name": "Fire TV", "port": 2}]`: the TV's other HDMI inputs, each a tile on the main menu (up to six,
+`"hdmi_inputs": [{"name": "Fire TV", "port": 2}]`: the TV's other HDMI inputs, each a tile on the main menu (up to four,
 a port once). Set on the TV in Settings → Other Devices on the TV.
 
 ## Display mode

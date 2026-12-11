@@ -23,7 +23,7 @@ user that name and password (and removes `local-admin.json`), sets Jellyfin's la
 Shows (Filme and Serien in German) as folders in the media folder, and signs in. Jellyfin's apps on phones and tablets find the same server with the same
 user.
 
-Films go onto it from a computer: **Settings → Movies & Shows → Put Films on This Device** shows the address
+Films go onto it from a computer: **Settings → Movies & Shows → Put Movies on This Device** shows the address
 (`\\192.168.1.20\Matinee` on Windows, `smb://192.168.1.20/Matinee` on a Mac), the user name and the password. Films into
 the films' folder, each show in a folder of its own in the shows' folder (`Show Name/Season 01/…`). Jellyfin notices
 new files by itself.

@@ -1,8 +1,8 @@
 # Matinee – Handbuch
 
 Matinee macht aus einem kleinen Computer am Fernseher einen Player für deine eigenen Filme, Serien, Musik, Hörbücher und
-Podcasts. Alles kommt von deinen eigenen Servern zu Hause. Matinee braucht kein Konto bei irgendeinem Anbieter und sendet
-nichts an Dritte.
+Podcasts. Alles kommt von deinen eigenen Servern zu Hause. Matinee braucht kein Konto bei irgendeinem Anbieter, zeigt keine
+Werbung und sammelt keine Nutzungsdaten (welche Verbindungen es sonst gibt, steht unter [Datenschutz](#datenschutz)).
 
 Dieses Handbuch erklärt die Bedienung am Fernseher. Technische Einzelheiten stehen in den englischen Dokumenten im
 Ordner `docs` (Einrichtung, Konfiguration, Server).
@@ -39,7 +39,7 @@ Ordner `docs` (Einrichtung, Konfiguration, Server).
 ### Matinee selbst installieren
 
 Hast du ein Gerät ohne Matinee, installierst du zuerst Linux, zum Beispiel Debian 13. Danach gibst du als der Benutzer,
-mit Matinee laufen soll, im Terminal ein:
+mit dem Matinee laufen soll, im Terminal ein:
 
 ```sh
 curl -fsSL https://github.com/M0l0k0plv5/matinee-releases/releases/latest/download/get-matinee | sh
@@ -53,7 +53,7 @@ Welche Linux-Versionen unterstützt werden, steht in der [README](../README.md#w
 
 Schalte den Fernseher und den TV-Computer ein. Matinee führt dich durch ein paar Schritte:
 
-1. **Sprache:** Deutsch oder English.
+1. **Sprache:** Deutsch, English, Français, Español oder Nederlands.
 2. **Netzwerk:** Mit Kabel ist nichts zu tun. Sonst **WLAN** wählen, dein Netz aussuchen und das Passwort eingeben,
    mit dem Buchstabenfeld auf dem Bildschirm oder einer Tastatur.
 3. **Jellyfin:** Matinee zeigt die Jellyfin-Server, die es im Heimnetz findet. Wähle deinen mit OK oder gib seine

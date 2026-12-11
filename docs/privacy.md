@@ -12,9 +12,10 @@ What it knows (the servers, sign-ins, settings, what was watched where) stays on
 | Your servers | Jellyfin, Navidrome, Audiobookshelf, Podfetch: the addresses you entered | while Matinee runs | what you watch and hear, as with any of their apps; the sync of settings goes through your Jellyfin account |
 | Updates | GitHub (`github.com` and its download servers), USA | at night, on the main menu now and then, in the settings; with "Look for Updates: Only When I Ask" only when asked | the device's IP address and that it asks for Matinee's newest version |
 | Weather | Open-Meteo (`api.open-meteo.com`, `geocoding-api.open-meteo.com`) | only with a place chosen for the screensaver (and while searching for one) | the place's coordinates (or the name typed), the IP address |
-| Library check | The Movie Database (`image.tmdb.org`) | only while the library check shows proposals | the IP address and which posters are shown |
+| Library check | Jellyfin's remote image providers (typically `image.tmdb.org`, or others enabled in Jellyfin) | only while the library check shows proposals | the IP address and which posters are shown |
+| Podcast artwork | external podcast feed / directory image hosts | while searching podcasts or when Podfetch links an external cover | the IP address and which podcast artwork is fetched |
 | Internet radio | the stations' own servers | only the stations added in Navidrome, while one plays | the IP address, as any radio player |
-| Time | Physikalisch-Technische Bundesanstalt (`ptbtime1.ptb.de` …), Germany | systemd-timesyncd, regularly | the IP address (NTP) |
+| Time | Physikalisch-Technische Bundesanstalt (`ptbtime1.ptb.de` …, fallback `*.pool.ntp.org`), or the distribution's time service (`chrony`/`ntp`) | regularly, when configured by `install.sh` | the IP address (NTP) |
 | Network check | DNS lookup of `example.com` (`KINO_NET_CHECK_HOST`) | when a server does not answer | nothing is sent to it; the DNS resolver in use sees the lookup |
 | Finding Jellyfin | the home network (UDP broadcast, port 7359) | on the sign-in page | stays in the local network |
 | Moving an account | another Matinee in the same network or tailnet | only when started in Settings → Account | stays between the two devices |

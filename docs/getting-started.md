@@ -1,14 +1,14 @@
 # Getting started
 
 Matinee turns a small computer on your TV into a player for your own media servers: films and shows from Jellyfin, and
-optionally music (Navidrome), audiobooks (Audiobookshelf) and podcasts (Podfetch). It needs nothing but those servers:
-no account with anyone else, nothing sent anywhere else.
+optionally music (Navidrome), audiobooks (Audiobookshelf) and podcasts (Podfetch). No account with anyone else is
+needed; what Matinee connects to besides your own servers: [privacy](privacy.md).
 
 ## The first start
 
 Connect the computer to the TV and switch it on. Matinee walks you through a few steps:
 
-1. **Language:** Deutsch or English.
+1. **Language:** Deutsch, English, Français, Español or Nederlands.
 2. **Network:** connected by cable, nothing to do. Otherwise choose **Wi-Fi**, your network, and enter its password
    with the remote's letter grid (or a keyboard).
 3. **Jellyfin:** Matinee lists the Jellyfin servers it finds at home: choose yours with OK, or enter its address (for
@@ -22,7 +22,7 @@ audiobooks and podcasts: open their tile on the main menu and sign in the same w
 
 If Matinee was set up with its own server, the Jellyfin step shows **Jellyfin on This Device**: choose a user name and
 a password and **Set Up on This Device**. Then copy films onto it from a computer: **Settings → Movies & Shows → Put
-Films on This Device** shows the address, user name and password. More: [a media server](server.md).
+Movies on This Device** shows the address, user name and password. More: [a media server](server.md).
 
 ## Using the remote
 

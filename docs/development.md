@@ -22,12 +22,6 @@ Navidrome, Audiobookshelf and Podfetch, so they never talk to a real server. mpv
 shell keeps the many browsers the tests start out of the Dock; with it there, the tests take it by themselves:
 `npx @puppeteer/browsers install chrome-headless-shell@stable --path ~/.cache/chrome-headless-shell`.
 
-On GitHub, every push to `main` runs them on Linux as well (`.github/workflows/tests.yml`): Arch Linux in a container,
-with its Chromium and mpv as on the TV computer, shellcheck over the shell scripts first. Every Monday, and whenever
-`deploy/install.sh` changes, `.github/workflows/distros.yml` runs its package part (`KINO_PACKAGES_ONLY=1`) in fresh
-Arch, Debian, Fedora, openSUSE Tumbleweed and Leap, LMDE, Manjaro and CachyOS containers: a package a distribution renamed or dropped shows there first. To run
-the tests in a container on a Mac (Docker), the full Chromium needs `--no-sandbox` (Docker's seccomp profile leaves
-it none to build) and gets the TV's 1920×1080 from the tests themselves, not from its headless window.
 
 ## Screenshots
 
@@ -48,7 +42,7 @@ drawn by ffmpeg, so nothing from a real library ends up in the repository.
   next at its end): what a module uses while it loads must be in an earlier one, as in a single file; what it uses
   only when called may be in any (a name another part changes, or one in a later part, is written `module.name`).
 - `web/`: the UI (main menu, home, details, shows with seasons, libraries, search, music, books, podcasts, one's own channels)
-  with spatial navigation and GPU-driven movement. `i18n.js` holds the English and German strings.
+  with spatial navigation and GPU-driven movement. `i18n.js` holds English and German; `i18n-more.js` adds French, Spanish and Dutch.
   The page's code is in `web/js/`, one file a part (`core.js` first: the API and the building blocks; `start.js`
   last: the screensaver and the start). They are classic scripts loaded in order by `index.html` and share one global
   scope, as a single file would: a function used while the files load must be in the same file or an earlier one.

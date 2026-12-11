@@ -12,8 +12,8 @@ all of them, and your own library as television channels with a programme guide.
 
 *The pictures show made-up titles ([how they are made](docs/development.md#screenshots)).*
 
-**Status:** early. In daily use on one thin client since October 2026; expect rough edges. The UI is in English and
-German.
+**Status:** early. In daily use on one thin client since October 2026; expect rough edges. The UI is in English,
+German, French, Spanish and Dutch.
 
 ## Who it's for
 
@@ -119,8 +119,8 @@ cd ~/kino
 ./deploy/macos-app.sh               # ~/Applications/Matinee.app; Cmd+Q closes it; it asks for Jellyfin on first start
 ```
 
-A second Matinee from another checkout can run beside it: `KINO_NAME="Matinee" ./deploy/macos-app.sh` makes
-`~/Applications/Matinee.app`, with a port (8766), settings, Chromium profile and log of its own.
+A second Matinee from another checkout can run beside it: `KINO_NAME="Matinee 2" ./deploy/macos-app.sh` makes
+`~/Applications/Matinee 2.app`, with a port (8766), settings, Chromium profile and log of its own.
 
 On a Mac Matinee is drawn smaller than on a television (Settings → General → Size: Desk), with more on the screen, and a
 video fills the screen at once, without a Space of its own sliding in.

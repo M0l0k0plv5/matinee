@@ -2,10 +2,12 @@
 
 ## The backend
 
-- It only listens on `127.0.0.1`. The one exception: while a device waits to take over the account from another one
-  ("Take Over from Another Device"), it also listens on its Tailscale address, port 8766, for at most 10 minutes. The
-  sending device needs the six-digit code shown on the screen, and five wrong codes end it. See
-  [Account](configuration.md#account).
+- It only listens on `127.0.0.1`. Two exceptions: while a device waits to take over the account from another one
+  ("Take Over from Another Device"), it listens on its Tailscale address, port 8766, for at most 10 minutes (the
+  sending device needs the six-digit code shown on the screen, and five wrong codes end it; see
+  [Account](configuration.md#account)). And when **Phone Remote** is turned on in the settings (off by default), a
+  separate small HTTP server listens on port 8767 (`0.0.0.0`) serving only `remote/` and `/config.json` (which
+  contains the Jellyfin server address to prefill); it knows no cookie or account, and the remote talks to Jellyfin directly.
 - Only Matinee's own page can use it. Requests with a foreign `Host` header (DNS rebinding) or a foreign `Origin` are
   rejected, and commands must be sent as JSON, which other websites cannot do without a CORS preflight.
 - The page gets a secret cookie (new with every start, `HttpOnly`, `SameSite=Strict`), and every other request needs
@@ -76,7 +78,8 @@ first download.
   release carries (`deploy/support-url`): a page cannot send one elsewhere, the address is not taken from a request.
 - The report is `deploy/diag`'s: no tokens or passwords; of `config.json` every key that sounds like a secret
   (`pass`, `token`, `secret`, `key`, `pin`, `salt`, `hash`) blanked; of the other files in `~/.config/kino` only their
-  names and sizes. The logs can name servers, devices, networks and titles played.
+  names and sizes. The report can include usernames, configured weather coordinates, Tailscale peer names/IPs,
+  networks, devices and titles played in the logs.
 - `deploy/support-inbox` stores what it gets with mode 600, takes only gzip under 20 MB at a code's address, and at most
   ten an hour from one address. It answers nothing else, so it shows no one what has come in.
 
