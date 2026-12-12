@@ -76,7 +76,8 @@ mv "$tmp/kino" "$VERSIONS/$commit"
 ln -sfn "$VERSIONS/$commit" "$LINK"
 echo "    Matinee $(python3 -c 'import json, sys; print(json.load(open(sys.argv[1]))["version"])' "$LINK/RELEASE") in $LINK"
 [ -z "${KINO_INSTALL:-}" ] || exec sh -c "$KINO_INSTALL"  # the tests: in place of the system's setup
-if [ -r /dev/tty ]; then
+# a terminal that can really be opened (-r is true without one too, and a failed exec redirect ends sh)
+if (exec </dev/tty) 2>/dev/null; then
   exec "$LINK/deploy/install.sh" < /dev/tty  # its questions answered at the keyboard, not by the pipe from curl
 fi
 exec "$LINK/deploy/install.sh"
