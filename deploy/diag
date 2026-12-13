@@ -111,6 +111,8 @@ for name in sorted(os.listdir(conf)) if os.path.isdir(conf) else []:
 PY
 
 ARCHIVE="$BASE/$NAME.tar.gz"
-tar -czf "$ARCHIVE" -C "$(dirname "$OUT")" "$NAME" && rm -rf "$OUT"
+# a tar that failed (the disk full, say) leaves a broken file: none handed on then (support.py takes what is printed)
+tar -czf "$ARCHIVE" -C "$(dirname "$OUT")" "$NAME" || { rm -f "$ARCHIVE"; echo "!! $ARCHIVE could not be made" >&2; exit 1; }
+rm -rf "$OUT"
 chmod 600 "$ARCHIVE"
 echo "$ARCHIVE"

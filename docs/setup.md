@@ -142,8 +142,8 @@ looks. Security updates then do not come by themselves either. A restart still o
 
 Publishing a release (for whoever makes Matinee): commit and push on `main`, then `deploy/make-release` builds the package
 from `HEAD`, signs its manifest with the release key (`~/.ssh/kino-release`, or `KINO_RELEASE_KEY`) and puts it on
-GitHub as the newest release of the packages' repository (`gh`, signed in). `--dry-run` builds it only. Devices take
-it at their next look: the nightly update, or Settings → System.
+GitHub as the newest release of this repository, tagged on that commit (`gh`, signed in); the tag is the version the
+devices show. `--dry-run` builds it only. Devices take it at their next look: the nightly update, or Settings → System.
 
 ## Wi-Fi and finding the server
 

@@ -118,7 +118,8 @@ picture at the mark shows above it. Matinee fetches them a tile at a time while 
 
 ## The info panel
 
-Menu (on a keyboard Tab, or a right click) opens the info panel at the top while the video plays on. It has five tabs:
+Menu (on a keyboard Tab, or a right click) opens the info panel at the top while the video plays on. It has up to six
+tabs (Chapters only with chapters, Speed not on a channel live, Continue on only with another Matinee on):
 
 - **Info:** the name, year, genres and rating (or the show and episode), the description, when it ends
 - **Chapters**

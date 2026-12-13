@@ -250,14 +250,15 @@ def changes(repo, ref="HEAD", n=CHANGES_LISTED):
     return out
 
 
-def build(repo, out, key, base_url="", manifest_url=""):
+def build(repo, out, key, base_url="", manifest_url="", version=""):
     """The package of the repository's HEAD and its signed manifest in `out`: kino-<commit>.tar.gz, manifest.json and
     manifest.json.sig. The archive's address in the manifest is base_url + its name (relative without one). With
-    manifest_url also get-matinee, the installer, with that address and the release key's signers in it."""
+    manifest_url also get-matinee, the installer, with that address and the release key's signers in it. The version the
+    devices show is `version` (make-release gives the tag it is about to create: not there yet for git describe)."""
     out.mkdir(parents=True, exist_ok=True)
     commit = git_of(repo, "rev-parse", "HEAD").strip()
     at = int(git_of(repo, "log", "-1", "--format=%ct", "HEAD").strip())
-    version = git_of(repo, "describe", "--tags", "--always").strip()
+    version = version or git_of(repo, "describe", "--tags", "--always").strip()
     release = {"commit": commit, "version": version, "at": at, "changes": changes(repo)}
     with tempfile.TemporaryDirectory() as d:
         tree = Path(d) / "tree"
@@ -308,8 +309,8 @@ def main(args):
                 print(f"Version {args[1][:12]} is not on this device", file=sys.stderr)
                 return 1
             print(link_of())
-        elif cmd == "build" and len(args) >= 4:  # build <repo> <out dir> <key> [base url [manifest url]]
-            print(build(Path(args[1]), Path(args[2]), Path(args[3]), *args[4:6]))
+        elif cmd == "build" and len(args) >= 4:  # build <repo> <out dir> <key> [base url [manifest url [version]]]
+            print(build(Path(args[1]), Path(args[2]), Path(args[3]), *args[4:7]))
         else:
             print(__doc__.strip().splitlines()[0], file=sys.stderr)
             return 2

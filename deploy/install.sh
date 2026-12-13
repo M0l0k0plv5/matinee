@@ -5,6 +5,11 @@
 # Run as a normal user from the Matinee directory: ./deploy/install.sh
 set -eu
 KINO="$(cd "$(dirname "$0")/.." && pwd)"
+# the services name the folder unquoted (deploy/*.service.in, filled in by sed below): a path they would misread refused
+if printf %s "$KINO" | grep -q '[[:space:]|&\"%$`'"'"']'; then
+  echo "!! Matinee's folder ($KINO) has a space or one of | & \\ \" ' % \$ \` in its path: move it (e.g. to ~/kino)" >&2
+  exit 1
+fi
 USER_NAME="$(id -un)"
 
 # A question answered yes unless it is no: $1 the question

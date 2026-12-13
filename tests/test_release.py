@@ -123,6 +123,14 @@ class PackageTest(unittest.TestCase):
         self.assertFalse(release.set_to("0" * 40, self.link), "not to one that is not there")
         self.assertEqual(release.behind(second, "f" * 40), None, "one not listed is not counted")
 
+    def test_the_version_is_the_tag_given(self):
+        """make-release names the tag before it exists: git describe would still say the one before."""
+        release.build(self.repo, self.srv_dir, self.key, "", "", "v2026.01.02.0304-abcdef0")
+        m = release.manifest(self.server.url, self.signers)
+        self.assertEqual(m["version"], "v2026.01.02.0304-abcdef0")
+        release.install(self.link, m)
+        self.assertEqual(release.installed(self.link.resolve())["version"], "v2026.01.02.0304-abcdef0", "in RELEASE too")
+
     def test_an_older_version_is_not_installed_over_a_newer(self):
         first = self.publish()
         release.install(self.link, first)
@@ -250,11 +258,15 @@ sys.path.insert(0, sys.argv[1])
 from backend import updates
 updates.restart_kino = lambda: None
 check = updates.update_check()
-print(json.dumps({"release": updates.RELEASE, "check": check, "install": updates.update_install(),
-                  "behind_first": updates.commits_behind(sys.argv[2])}))
+out = {"release": updates.RELEASE, "check": check, "install": updates.update_install(),
+       "behind_first": updates.commits_behind(sys.argv[2])}
+sys.argv[:] = [sys.argv[3]]  # started as kino starts it: by the server.py of the version before
+out["restart"] = updates.restart_argv()[1:]
+print(json.dumps(out))
 """
         home = self.d / "cfg"
-        r = subprocess.run([sys.executable, "-c", probe, str(ROOT), first["commit"]], capture_output=True, text=True,
+        before = str(self.link.resolve() / "server.py")
+        r = subprocess.run([sys.executable, "-c", probe, str(ROOT), first["commit"], before], capture_output=True, text=True,
                            timeout=60, env=dict(os.environ, KINO_REPO=str(self.link.resolve()), KINO_RELEASES=self.server.url,
                                                 KINO_RELEASE_SIGNERS=str(self.signers), XDG_CONFIG_HOME=str(home),
                                                 XDG_RUNTIME_DIR=str(home), XDG_CACHE_HOME=str(home), XDG_STATE_HOME=str(home)))
@@ -266,6 +278,8 @@ print(json.dumps({"release": updates.RELEASE, "check": check, "install": updates
         self.assertIsNone(out["install"], "installed")
         self.assertEqual(release.head(self.link), second["commit"])
         self.assertEqual(out["behind_first"], 1, "the devices' overview counts from the manifest")
+        self.assertEqual(out["restart"], [str(self.link.resolve() / "server.py")],
+                         "a desktop's backend starts again as the new version, not the one before")
 
     def test_the_nightly_update_installs_the_newest_package(self):
         first = self.publish()

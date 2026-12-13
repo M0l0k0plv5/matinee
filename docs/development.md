@@ -48,7 +48,7 @@ drawn by ffmpeg, so nothing from a real library ends up in the repository.
   scope, as a single file would: a function used while the files load must be in the same file or an earlier one.
 - `mpv/`: an mpv configuration only for Matinee: hardware decoding, key bindings for remotes, and `scripts/kino.lua` with
   the player's bar, seeking and the info panel.
-- `deploy/`: systemd service, installer, nightly update, boot theme, desktop entry and icon.
+- `deploy/`: systemd service, installer, nightly update, boot theme and icon.
 - `tests/`: backend, player, UI, setup and optionally the real server.
 
 ## Commits

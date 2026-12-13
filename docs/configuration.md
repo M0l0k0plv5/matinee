@@ -26,7 +26,7 @@ The TV writes its choices into `config.json`:
 | `subtitles` | `off`, `auto`, `always` | `off`: every start without, not even forced ones; turned on in the player, they stay for that playback only. `auto`: only when the audio is in another language (forced ones always) |
 | `sublang` | `auto`, `de`, `en`, `fr`, `es`, `nl` | subtitle language (`auto`: Matinee's language) |
 | `substyle` | `outline`, `box` | subtitles with a dark edge, or on a dark box (styled ASS subtitles keep their own look) |
-| `subsize` | `normal`, `small`, `large` | subtitle text size in the player |
+| `subsize` | `m`, `s`, `l`, `xl` | subtitle text size in the player: normal, small (80 %), large (125 %), extra large (150 %) |
 | `moviesound` | `level`, `original` | `level` lifts the quiet parts of a film's sound |
 | `ask` | `3`, `2`, `5`, `off` | "Still watching?" after that many episodes without a key |
 | `spoilers` | `show`, `hide` | episodes not watched yet: their still and text, or a blurred still and no text |
@@ -43,10 +43,12 @@ The TV writes its choices into `config.json`:
 | `audiosync` | `{"<Bluetooth address>" or "default": ms}` | the sound earlier on that output (50 to 300 ms), for Bluetooth lag |
 | `framerate` | `on`, `off` | switch the screen to the film's frame rate |
 | `screensaver` | `10`, `5`, `30`, `off` | minutes until the clock |
-| `autooff` | `off`, `1`, `2`, `4` | hours of inactivity until the TV computer shuts down |
+| `autooff` | `off`, `2`, `4`, `8` | hours of inactivity until the TV computer shuts down |
 | `startwith` | `menu`, `last`, `live` | what Matinee opens on start: main menu, last section, or last own channel |
 | `saverweather` | `on`, `off` | the weather under the clock (`weather`: a place, chosen on the TV) |
 | `sleepend` | `stop`, `poweroff` | what the sleep timer does at its end (power off: thin client only) |
+| `updatecheck` | `auto`, `manual` | look for updates by itself, or only when asked (see below) |
+| `autoupdate` | `off`, `on` | install updates at night (see below) |
 | `scrobble` | `on`, `off` | tell Navidrome what was heard |
 | `podstore` | `server`, `device` | podcast episodes kept on this device too ([features](features.md#without-the-server)) |
 | `bookstore` | `server`, `device` | audiobooks kept on this device too ([features](features.md#without-the-server)) |
@@ -69,10 +71,11 @@ holds when each of them last changed here.
 
 Moving the account to another device (Settings → Account) takes `config.json` (but for the device's own keys: `effects`,
 `textsize`, `size`, `quality`, `framerate`, `display`, `thin_client`, `sleepend`, `autooff`, `autoupdate`, `updatecheck`,
-`audiosync`, `simple`, `volume`, `device_name`, `hdmi_inputs`, `welcomed`, `maxage`, `phoneremote`), and `tv.json`,
-`hidden.json`, `tracks.json` and the sign-ins to Navidrome, Audiobookshelf and
-Podfetch. Jellyfin gets a token of its own for the device. Signing out removes all of that and keeps the device's own
-keys and `language`.
+`audiosync`, `simple`, `volume`, `device_name`, `hdmi_inputs`, `welcomed`, `maxage`, `phoneremote`, `podstore`,
+`bookstore`), and `tv.json`, `hidden.json`, `tracks.json`, `early.json` (films stopped early) and the sign-ins to
+Navidrome, Audiobookshelf and Podfetch. Jellyfin gets a token of its own for the device. Signing out removes all of
+that and keeps the device's own keys and `language`, but not `welcomed`: the first start's steps come again, for the
+next person.
 
 It goes over Tailscale: only the device waiting for the account listens, on its Tailscale address and port 8766
 (`KINO_TRANSFER_PORT`), while it shows the code (10 minutes; five wrong codes end it). The sending device only
@@ -112,6 +115,9 @@ computer with HDMI 1.4, which only gets 30 Hz there; Matinee then takes the high
 `"thin_client": true` gives Matinee on a desktop (`kino --window`) what it otherwise only offers in cage on the thin
 client: the display mode and frame rate settings (with `wlr-randr`), restart and shut down. They then act on that
 computer.
+
+The mouse wheel and touchpad scroll as the desktop does (asked of macOS, niri, GNOME and KDE); `"natural_scroll": true`
+or `false` (or `KINO_NATURAL_SCROLL=1` or `0`) decides instead.
 
 ## Updates and the network
 

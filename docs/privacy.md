@@ -1,11 +1,12 @@
 # Privacy
 
 What Matinee connects to besides the servers you set up, and what they learn. Settings → System → Licenses and Privacy
-shows the same on the TV. This is a description of the software, a basis for a privacy policy, not one itself.
+shows the main ones on the TV. This is a description of the software, a basis for a privacy policy, not one itself.
 
 Matinee has no account of its own, sends no usage statistics, shows no advertising and sends no crash reports by itself.
 What it knows (the servers, sign-ins, settings, what was watched where) stays on the device, in `~/.config/kino` and
-`~/.local/state/kino`, and on your own servers.
+`~/.local/state/kino`, and on your own servers. `~/.cache/kino` holds the browser's profile and lists kept to show
+quickly, `~/.local/share/kino/offline` the podcasts and audiobooks kept on the device.
 
 | What | Where to | When | What it learns |
 |---|---|---|---|
@@ -14,6 +15,7 @@ What it knows (the servers, sign-ins, settings, what was watched where) stays on
 | Weather | Open-Meteo (`api.open-meteo.com`, `geocoding-api.open-meteo.com`) | only with a place chosen for the screensaver (and while searching for one) | the place's coordinates (or the name typed), the IP address |
 | Library check | Jellyfin's remote image providers (typically `image.tmdb.org`, or others enabled in Jellyfin) | only while the library check shows proposals | the IP address and which posters are shown |
 | Podcast artwork | external podcast feed / directory image hosts | while searching podcasts or when Podfetch links an external cover | the IP address and which podcast artwork is fetched |
+| Podcast episodes | the podcasts' own servers (where their feeds have the episodes) | only with podcasts kept on the device (`podstore`: `device`), for an episode Podfetch has not downloaded | the IP address and which episode is fetched |
 | Internet radio | the stations' own servers | only the stations added in Navidrome, while one plays | the IP address, as any radio player |
 | Time | Physikalisch-Technische Bundesanstalt (`ptbtime1.ptb.de` …, fallback `*.pool.ntp.org`), or the distribution's time service (`chrony`/`ntp`) | regularly, when configured by `install.sh` | the IP address (NTP) |
 | Network check | DNS lookup of `example.com` (`KINO_NET_CHECK_HOST`) | when a server does not answer | nothing is sent to it; the DNS resolver in use sees the lookup |

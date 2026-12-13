@@ -28,7 +28,8 @@ tag="v$(git -C "$DIR" log -1 --format=%cd --date=format:%Y.%m.%d.%H%M HEAD)-$(ec
 out="$(mktemp -d)"
 trap 'if [ -z "$DRY" ]; then rm -rf "$out"; fi' EXIT
 python3 "$DIR/backend/release.py" build "$DIR" "$out" "$KEY" \
-  "https://github.com/$REPO/releases/download/$tag/" "https://github.com/$REPO/releases/latest/download/manifest.json" >/dev/null
+  "https://github.com/$REPO/releases/download/$tag/" "https://github.com/$REPO/releases/latest/download/manifest.json" \
+  "$tag" >/dev/null
 echo "Built $tag in $out:"
 ls -l "$out"
 [ -z "$DRY" ] || exit 0

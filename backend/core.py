@@ -232,8 +232,6 @@ STRINGS = {
         "sleep_off": "Sleep timer off", "sleep_min": "Sleep timer: {m} min", "sleep_end": "Sleep timer: at the end",
         "sleep_chapter": "Sleep timer: at the end of the chapter",
         "skipped_Intro": "Intro skipped", "skipped_Recap": "Recap skipped", "skipped_Preview": "Preview skipped",
-        "sb_skip": "Skip {what}", "sb_skipped": "{what} skipped",
-        "sb_sponsor": "Sponsor", "sb_selfpromo": "Self-promotion", "sb_interaction": "Reminder",
         "autooff": "Turning off in one minute   Any button ▸ Stay On",
     },
     "de": {
@@ -257,8 +255,6 @@ STRINGS = {
         "sleep_chapter": "Einschlaf-Timer: am Ende des Kapitels",
         "skipped_Intro": "Intro übersprungen", "skipped_Recap": "Rückblick übersprungen",
         "skipped_Preview": "Vorschau übersprungen",
-        "sb_skip": "{what} überspringen", "sb_skipped": "{what} übersprungen",
-        "sb_sponsor": "Sponsor", "sb_selfpromo": "Eigenwerbung", "sb_interaction": "Abo-Erinnerung",
         "autooff": "Ausschalten in einer Minute   Beliebige Taste ▸ Anlassen",
     },
     "fr": {
@@ -281,8 +277,6 @@ STRINGS = {
         "sleep_off": "Minuterie désactivée", "sleep_min": "Minuterie : {m} min", "sleep_end": "Minuterie : à la fin",
         "sleep_chapter": "Minuterie : à la fin du chapitre",
         "skipped_Intro": "Générique passé", "skipped_Recap": "Récapitulatif passé", "skipped_Preview": "Aperçu passé",
-        "sb_skip": "Passer : {what}", "sb_skipped": "{what} passé",
-        "sb_sponsor": "Sponsor", "sb_selfpromo": "Autopromotion", "sb_interaction": "Rappel",
         "autooff": "Extinction dans une minute   N'importe quelle touche ▸ Rester allumé",
     },
     "es": {
@@ -305,8 +299,6 @@ STRINGS = {
         "sleep_off": "Temporizador desactivado", "sleep_min": "Temporizador: {m} min", "sleep_end": "Temporizador: al final",
         "sleep_chapter": "Temporizador: al final del capítulo",
         "skipped_Intro": "Intro saltada", "skipped_Recap": "Resumen saltado", "skipped_Preview": "Avance saltado",
-        "sb_skip": "Saltar {what}", "sb_skipped": "{what} saltado",
-        "sb_sponsor": "Patrocinio", "sb_selfpromo": "Autopromoción", "sb_interaction": "Recordatorio",
         "autooff": "Apagando en un minuto   Cualquier botón ▸ Seguir encendido",
     },
     "nl": {
@@ -329,8 +321,6 @@ STRINGS = {
         "sleep_off": "Slaaptimer uit", "sleep_min": "Slaaptimer: {m} min", "sleep_end": "Slaaptimer: aan het einde",
         "sleep_chapter": "Slaaptimer: aan het einde van het hoofdstuk",
         "skipped_Intro": "Intro overgeslagen", "skipped_Recap": "Terugblik overgeslagen", "skipped_Preview": "Vooruitblik overgeslagen",
-        "sb_skip": "{what} overslaan", "sb_skipped": "{what} overgeslagen",
-        "sb_sponsor": "Sponsor", "sb_selfpromo": "Zelfpromotie", "sb_interaction": "Herinnering",
         "autooff": "Uitschakelen over een minuut   Willekeurige knop ▸ Aan laten",
     },
 }

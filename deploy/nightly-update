@@ -61,7 +61,7 @@ on_probation() {  # $1 the version before, $2 the new one: kino --session counts
   as_owner sh -c 'mkdir -p "$1" && { [ -s "$1/to" ] || echo "$2" > "$1/from"; } && echo "$3" > "$1/to" && rm -f "$1/tries"' \
     sh "$PROBATION" "$1" "$2"
 }
-before="$(current)"
+before="$(current)" && [ -n "$before" ] || { echo "Update failed, no version in use found." >&2; exit 1; }
 # "Look for Updates: Only When I Ask" in the settings: nothing fetched by itself, not even at night; a restart still
 # owed for an update made before (something played then) comes all the same
 CONF="${KINO_CONF:-$(getent passwd "$OWNER" | cut -d: -f6)/.config/kino/config.json}"
@@ -71,9 +71,10 @@ if as_owner sh -c '[ -r "$1" ] && python3 -c "import json, sys; sys.exit(json.lo
   newest="$before"
 else
 newest="$(fetch_newest)" && [ -n "$newest" ] || { echo "Update failed, nothing changed." >&2; exit 1; }
+# the one that did not start, kept by this script or by kino --session in the probation's "bad" (one file for both:
+# deleting it has that version tried again)
 probation_bad="$(as_owner sh -c '[ -f "$1" ] && head -c 128 "$1"' sh "$PROBATION/bad" 2>/dev/null || true)"
-if { [ -e "$STATE/bad" ] && [ "$newest" = "$(cat "$STATE/bad")" ]; } ||
-   { [ -n "$probation_bad" ] && [ "$newest" = "$probation_bad" ]; }; then
+if [ -n "$probation_bad" ] && [ "$newest" = "$probation_bad" ]; then
   echo "The newest version did not start: Matinee stays on the one before until a newer one comes."
   exit 0
 fi
@@ -84,7 +85,8 @@ if [ "$newest" != "$before" ] && pgrep -x mpv >/dev/null; then
   exit 0
 fi
 set_newest || { echo "Update failed, nothing changed." >&2; exit 1; }
-if [ "$(current)" != "$before" ]; then
+newest="$(current)"  # what came: release.py install reads the manifest anew (one published meanwhile)
+if [ "$newest" != "$before" ]; then
   on_probation "$before" "$newest"
   touch "$STATE/restart"
   [ -e "$STATE/previous" ] || echo "$before" > "$STATE/previous"  # the version before the first one not started yet
@@ -101,7 +103,7 @@ systemctl restart kino || systemctl start kino || { echo "Updated, but Matinee c
 rm -f "$STATE/restart"
 if answers; then
   current > "$STATE/good"
-  rm -f "$STATE/bad" "$STATE/previous"
+  rm -f "$STATE/bad" "$STATE/previous"  # (bad: left by versions before, which kept one of their own here)
   echo "Updated, Matinee started again."
   exit 0
 fi
@@ -117,7 +119,6 @@ if [ "$good" = "$broken" ]; then
   echo "Updated, but Matinee does not answer, and there is no version before it to go back to." >&2
   exit 1
 fi
-echo "$broken" > "$STATE/bad"
 as_owner sh -c 'rm -f "$1/from" "$1/to" "$1/tries"; echo "$2" > "$1/bad"' sh "$PROBATION" "$broken"
 set_to "$good" || { echo "Going back to $good failed." >&2; exit 1; }
 systemctl restart kino || systemctl start kino

@@ -240,6 +240,10 @@ class DeployTest(unittest.TestCase):
             self.assertEqual(r.returncode, 0)
             self.assertIn("did not start", r.stdout, "the next night: the broken one left out")
             self.assertEqual(git("rev-parse", "HEAD", cwd=clone), good)
+            (Path(clone) / ".git" / "kino-update" / "bad").unlink()  # as docs/setup.md says: tried again
+            r = run()
+            self.assertIn("back on the one before", r.stderr, "tried, and gone back from once more")
+            self.assertEqual(git("rev-parse", "HEAD", cwd=clone), good)
             git("commit", "-q", "--allow-empty", "-m", "fixed", cwd=work)
             git("push", "-q", cwd=work)
             r = run()
@@ -587,7 +591,7 @@ class DeployTest(unittest.TestCase):
     def test_no_german_outside_translations(self):
         """Everything in the repository is English; German only in the translation tables."""
         allowed = {"web/i18n.js", "backend/core.py", "backend/playback.py", "backend/tv.py",
-                   "deploy/kino.desktop", "tests/test_ui.py", "tests/test_player.py",
+                   "tests/test_ui.py", "tests/test_player.py",
                    "tests/test_deploy.py", "remote/app.js",  # remote/app.js: the phone's remote, its own words
                    "docs/handbuch.md",  # the customers' manual, in German
                    "web/i18n-more.js"}  # French, Spanish and Dutch (Dutch reads as German here)
