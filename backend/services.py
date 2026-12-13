@@ -436,11 +436,21 @@ def pf_play(episode_id, at=None):
     """An episode as an entry of the music player's queue, played like a book (faster or slower, 30 s back and on,
     the sleep timer), from where it was left or at "at". Its address may carry Podfetch's API key: mpv only ever
     gets it over IPC."""
-    x = pfj(f"/api/v1/episodes/{urllib.parse.quote(episode_id, safe='')}")
+    try:
+        x = pfj(f"/api/v1/episodes/{urllib.parse.quote(episode_id, safe='')}")
+    except PfError as err:
+        if str(err) != "pf_unreachable":
+            raise
+        return offline.pod_entry(episode_id, at)  # Podfetch away: kept here, it plays all the same
     e = x.get("podcastEpisode") or {}
     url = pf_url(e.get("local_url") or e.get("url"))
     if urllib.parse.urlsplit(url).scheme not in ("http", "https"):
         raise LookupError(episode_id)
+    here = offline.pod_file(str(e.get("episode_id") or episode_id))  # kept on this computer's disk
+    if here:
+        url = str(here)
+    else:
+        offline.want("pod", str(e.get("episode_id") or episode_id))  # streamed now, kept here for the next time
     try:
         podcast = pf_podcast(pfj(f"/api/v1/podcasts/{urllib.parse.quote(str(e.get('podcast_id')), safe='')}"))
     except (PfError, LookupError):
@@ -481,6 +491,7 @@ def pf_find(term):
 def pf_follow(directory_id):
     """Follow a podcast from the podcast directory: Podfetch adds it (and fetches its episodes). Its id in Podfetch."""
     added = pfj("/api/v1/podcasts/itunes", "POST", {"trackId": int(directory_id), "userId": 0})
+    offline.changed()
     return str((added or {}).get("id") or "")
 
 
@@ -489,6 +500,7 @@ def pf_unfollow(pid, files):
     episodes it downloaded."""
     pfj(f"/api/v1/podcasts/{pid}", "DELETE", {"delete_files": bool(files)})
     pf_covers.pop(pid, None)
+    offline.changed()
 
 
 def pf_heard(episode_id, seconds):
@@ -711,11 +723,16 @@ def abs_book(item_id, at=None):
     """A book as an entry of the music player's queue: Audiobookshelf opens a listening session for it, its files
     become one (mpv's edl, so its chapters can be reached across them), and it starts where it was left
     (or at "at", e.g. a chapter). The address carries the token: mpv only ever gets it over IPC."""
-    s = absj(f"/api/items/{item_id}/play", "POST", {
-        "deviceInfo": {"clientName": "Matinee", "deviceId": state["device_id"], "clientVersion": VERSION},
-        "forceDirectPlay": True, "mediaPlayer": "mpv",
-        "supportedMimeTypes": ["audio/mpeg", "audio/mp4", "audio/x-m4b", "audio/aac", "audio/ogg", "audio/flac",
-                               "audio/opus", "audio/webm", "audio/wav"]})
+    try:
+        s = absj(f"/api/items/{item_id}/play", "POST", {
+            "deviceInfo": {"clientName": "Matinee", "deviceId": state["device_id"], "clientVersion": VERSION},
+            "forceDirectPlay": True, "mediaPlayer": "mpv",
+            "supportedMimeTypes": ["audio/mpeg", "audio/mp4", "audio/x-m4b", "audio/aac", "audio/ogg", "audio/flac",
+                                   "audio/opus", "audio/webm", "audio/wav"]})
+    except AbsError as err:
+        if str(err) != "abs_unreachable":
+            raise
+        return offline.book_entry(item_id, at)  # Audiobookshelf away: kept here, it plays all the same
     tracks = sorted(s.get("audioTracks") or [], key=lambda x: x.get("startOffset", 0))
     if not tracks:
         raise LookupError("no audio")
@@ -723,6 +740,11 @@ def abs_book(item_id, at=None):
     urls = [f"{ABS_SERVER}{x['contentUrl']}?token={token}" for x in tracks]
     url = urls[0] if len(urls) == 1 else "edl://" + ";".join(
         f"%{len(u.encode())}%{u},length={x['duration']}" for u, x in zip(urls, tracks))
+    here = offline.book_files(item_id)  # kept on this computer's disk: played from there
+    if here:
+        url = offline.book_url(here)
+    else:
+        offline.want("book", item_id)
     duration = float(s.get("duration") or sum(x.get("duration", 0) for x in tracks))
     start = float(s.get("currentTime") or 0) if at is None else float(at)
     if start >= duration - 10:  # heard to the end: from the start again
@@ -789,16 +811,24 @@ class BookProgress:
 
     def _send(self, what, report, finished):
         b = self.book
-        if b.get("podcast") is not None:
+        kind = "pod" if b.get("podcast") is not None else "book"
+        here = lambda sent: report["currentTime"] is not None and offline.heard(  # noqa: E731
+            kind, b["id"], report["currentTime"], b.get("duration"), finished, sent)
+        if kind == "pod":
             for attempt in range(2 if finished else 1):  # the end once more: else it stays unheard
                 try:
                     if report["currentTime"] is not None:
                         pf_heard(b["id"], report["currentTime"])
+                    here(True)
                     return
                 except (PfError, LookupError, OSError) as e:
                     log_net(f"Podfetch progress failed: {e}", e)
                     if attempt == 0 and finished:
                         time.sleep(BOOK_REPORT_RETRY)
+            here(False)  # told to Podfetch once it answers again
+            return
+        if not b.get("session"):  # played without Audiobookshelf: told to it once it answers again
+            here(False)
             return
         try:
             try:
@@ -809,10 +839,12 @@ class BookProgress:
                     "progress": min(1, report["currentTime"] / b["duration"]) if b["duration"] else 0})
             if finished:
                 absj(f"/api/me/progress/{b['id']}", "PATCH", {"isFinished": True})
+            here(True)
         except (AbsError, LookupError, OSError) as e:
             print(f"Audiobookshelf progress failed: {e}", file=sys.stderr)
+            here(False)
 
 
 # The parts after this one, loaded now that all of it is there: the next first, which loads the one after
 # it the same way, so each finds the ones before it complete as it loads
-from . import music_player  # noqa: E402,F401
+from . import offline  # noqa: E402,F401

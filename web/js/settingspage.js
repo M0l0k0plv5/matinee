@@ -142,8 +142,10 @@ Object.assign(views, {
       // Navidrome, Audiobookshelf and Podfetch: set up here, while Matinee runs (server, user name, password or API key)
       navidrome: (ndS.configured ? part(partName("music"), choice("scrobble", t("scrobble"), [["on", t("scrobbleOn")], ["off", t("off")]], t("scrobbleHint"))) : "")
         + serviceForm("navidrome", s.navidrome, ndS, line),
-      books: serviceForm("audiobookshelf", s.audiobookshelf && { server: s.audiobookshelf }, absS, line),
-      podcasts: serviceForm("podfetch", s.podfetch, pfS, line),
+      // then where their episodes or books are kept: on the server, or on this device too (backend/offline.py)
+      books: serviceForm("audiobookshelf", s.audiobookshelf && { server: s.audiobookshelf }, absS, line)
+        + keptHere("bookstore", s.bookStore, "book", choice, line, part),
+      podcasts: serviceForm("podfetch", s.podfetch, pfS, line) + keptHere("podstore", s.podStore, "pod", choice, line, part),
       everywhere: everywhereForm(line, s.server),
     };
     const icon = { movies: ICON_JELLYFIN, navidrome: ICON_MUSIC, books: ICON_BOOKS, podcasts: ICON_PODCASTS, av: ICON_PLAY }[which] ?? ICON_SETTINGS;

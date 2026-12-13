@@ -176,6 +176,11 @@ Was du in Matinee schaust, kennt auch Jellyfin. Auf dem Handy geht es an derselb
   und einstellbarem Tempo. Audiobookshelf merkt sich die Stelle, die App auf dem Handy macht dort weiter.
 - **Podcasts (Podfetch):** Sendungen nach Kategorie, die neuesten Folgen, angefangene Folgen. In der Podcast-Suche
   findest du auch neue Podcasts zum Abonnieren.
+- **Auch ohne Server:** Unter Einstellungen → Podcasts → **Folgen speichern** und Einstellungen → Hörbücher →
+  **Hörbücher speichern** wählst du **Auf diesem Gerät**. Dann liegen die 3 neuesten ungehörten Folgen jedes Podcasts,
+  die angefangenen Folgen und eine Kopie jedes angefangenen Hörbuchs auf der Festplatte des Computers am Fernseher.
+  Ist der Server einmal nicht erreichbar, zeigt Matinee die Podcasts und Hörbücher wie zuletzt und spielt alles, was hier
+  liegt; wo du warst, erfährt der Server, sobald er wieder antwortet. Matinee lässt dabei immer 5 GB frei.
 - **Einschlaf-Timer:** der Mond-Knopf in **Läuft gerade** oder die Wiedergabe-Taste gedrückt halten: 30, 60 oder 90
   Minuten, oder am Ende des Films, der Folge oder des Kapitels.
 

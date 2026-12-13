@@ -261,5 +261,105 @@ class BookBreakOffTest(unittest.TestCase):
         wait_for(lambda: ("bk60", {"isFinished": True}) in self.abs.patches, timeout=40, msg="heard to the end now")
 
 
+class BooksOnThisDeviceTest(unittest.TestCase):
+    """The setting "bookstore": a copy of every book begun on this computer's disk, played from there, also without
+    Audiobookshelf, where it was heard to told to it once it answers again; back on the server, the copies go."""
+    @classmethod
+    def setUpClass(cls):
+        cls.tmp = Path(temp_dir("kino-bookstore-"))
+        cls.audio = make_audio(cls.tmp / "part.ogg", TRACK_SECONDS)
+        cls.mpv_dir = fake_mpv_dir(cls.tmp, speed=1)
+
+    def setUp(self):
+        self.mock = MockJellyfin().start()
+        self.abs = MockAudiobookshelf(audio_path=self.audio).start()
+        self.abs.progress["bk10"] = {"currentTime": 1.0, "isFinished": False}  # begun
+        self.b = Backend(self.mock.url, mpv_dir=self.mpv_dir,
+                         env={"KINO_ABS_SYNC": "0.5", "KINO_OFFLINE_FREE_MIN": "0", "KINO_OFFLINE_EVERY": "1"},
+                         conf={"audiobookshelf": {"server": self.abs.url}}).start()
+        set_abs_key(self.b, ABS_KEY)
+        self.root = self.b.tmp / "data" / "kino" / "offline"
+
+    def tearDown(self):
+        self.b.request("/music/control", {"cmd": "stop"})
+        self.b.stop()
+        self.mock.stop()
+        self.abs.stop()
+
+    def kept(self):
+        try:
+            return json.loads((self.root / "index.json").read_text())["book"]
+        except (OSError, ValueError, KeyError):
+            return {}
+
+    def status(self):
+        return self.b.request("/music/status")[1]
+
+    def test_off_by_default(self):
+        s = self.b.request("/settings")[1]
+        self.assertEqual((s["bookstore"], s["bookStore"]["mode"], s["bookStore"]["items"]), ("server", "server", 0))
+        self.b.request("/abs/api/libraries")
+        self.assertFalse((self.root / "books").exists())
+        self.assertFalse((self.root / "answers").exists(), "nothing kept for later")
+
+    def test_a_copy_here_and_played_from_here(self):
+        self.assertEqual(self.b.request("/settings", {"bookstore": "device"})[0], 200)
+        wait_for(lambda: "bk10" in self.kept(), msg=f"the book begun kept: {self.kept()}")
+        self.assertEqual(set(self.kept()), {"bk10"}, "only the book begun")
+        entry = self.kept()["bk10"]
+        self.assertEqual([t["duration"] for t in entry["tracks"]], [TRACK_SECONDS, TRACK_SECONDS], "both its files")
+        for t in entry["tracks"]:
+            self.assertEqual((self.root / t["file"]).read_bytes(), self.audio.read_bytes())
+        self.assertEqual((entry["title"], entry["author"]), ("Folge 10: The Tenth", "The Author"))
+        s = self.b.request("/settings")[1]
+        self.assertEqual((s["bookStore"]["mode"], s["bookStore"]["items"]), ("device", 1))
+        streamed = len(self.abs.streamed)
+        self.assertEqual(self.b.request("/abs/play", {"id": "bk10", "at": TRACK_SECONDS - 1})[0], 200)
+        wait_for(lambda: (self.status().get("pos") or 0) > TRACK_SECONDS + 0.5, msg="into its second file")
+        self.assertEqual(len(self.abs.streamed), streamed, "played from this disk")
+        wait_for(lambda: any(r[0] == "sync" and r[2]["currentTime"] > TRACK_SECONDS for r in self.abs.reports),
+                 msg="Audiobookshelf still hears where it is")
+        self.assertNotIn(ABS_KEY, self.b.logtext())
+
+    def test_without_audiobookshelf(self):
+        self.b.request("/settings", {"bookstore": "device"})
+        wait_for(lambda: "bk10" in self.kept(), msg="kept")
+        libraries = self.b.request("/abs/api/libraries")[1]
+        item = self.b.request("/abs/api/items/bk10?expanded=1&include=progress")[1]
+        self.assertEqual(self.b.request("/abs/progress")[0], 200)
+        heard = json.loads((self.root / "index.json").read_text())["pos"]["book:bk10"]
+        self.assertEqual((heard["pos"], heard["sent"]), (1.0, True), "where Audiobookshelf says it was left, for later")
+        self.abs.stop()  # the home network away
+        try:
+            self.assertEqual(self.b.request("/abs/session")[1], {"configured": True, "ready": True, "offline": True})
+            self.assertEqual(self.b.request("/abs/api/libraries")[1], libraries, "as shown last")
+            self.assertEqual(self.b.request("/abs/api/items/bk10?expanded=1&include=progress")[1], item)
+            self.assertEqual(self.b.request("/abs/api/items/bk2?expanded=1&include=progress")[0], 503, "never shown")
+            self.assertEqual(self.b.request("/abs/play", {"id": "bk1"})[0], 503, "not kept here: cannot play")
+            self.assertEqual(self.b.request("/abs/play", {"id": "bk10"})[0], 200)
+            wait_for(lambda: (self.status().get("pos") or 0) > 2, msg="on from this disk")
+            self.assertEqual(self.status()["queue"][0]["title"], "Folge 10: The Tenth")
+            self.b.request("/music/control", {"cmd": "stop"})
+            wait_for(lambda: not self.status().get("active"), msg="stopped")
+            heard = json.loads((self.root / "index.json").read_text())["pos"]["book:bk10"]
+            self.assertFalse(heard["sent"])
+            self.assertGreater(heard["pos"], 2)
+            progress = self.b.request("/abs/progress")[1]["bk10"]
+            self.assertAlmostEqual(progress["progress"], heard["pos"] / (2 * TRACK_SECONDS), 3, "the covers' marks too")
+        finally:
+            self.abs.start()  # back
+        wait_for(lambda: any(i == "bk10" and b.get("currentTime", 0) > 2 for i, b in self.abs.patches),
+                 msg=f"told to Audiobookshelf once it answers: {self.abs.patches}")
+        self.assertNotIn(ABS_KEY, self.b.logtext())
+
+    def test_back_on_the_server(self):
+        self.b.request("/settings", {"bookstore": "device"})
+        wait_for(lambda: "bk10" in self.kept(), msg="kept")
+        self.b.request("/abs/api/libraries")
+        self.assertEqual(self.b.request("/settings", {"bookstore": "server"})[0], 200)
+        wait_for(lambda: not self.kept() and not (self.root / "books").exists(), msg="the copies removed")
+        wait_for(lambda: not (self.root / "answers" / "abs").exists(), msg="nothing kept for later any more")
+
+
 if __name__ == "__main__":
     unittest.main()

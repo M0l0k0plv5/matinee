@@ -37,7 +37,7 @@ from .updates import restart_kino
 # freshly installed.
 DEVICE_KEYS = {"effects", "quality", "framerate", "display", "thin_client", "sleepend", "autooff", "autoupdate", "audiosync",
                "volume", "simple", "textsize", "size", "device_name", "updatecheck", "hdmi_inputs", "welcomed", "maxage",
-               "phoneremote"}
+               "phoneremote", "podstore", "bookstore"}
 # the next person most likely speaks the language too; they go through the first start's steps again (their Jellyfin,
 # their remote)
 KEEP_SIGNED_OUT = (DEVICE_KEYS - {"welcomed"}) | {"language"}

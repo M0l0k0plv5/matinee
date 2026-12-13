@@ -191,5 +191,123 @@ class PodcastPlayerTest(unittest.TestCase):
         self.assertEqual(self.b.request("/pf/play", {"id": "a/b"})[0], 400)
 
 
+class PodcastsOnThisDeviceTest(unittest.TestCase):
+    """The setting "podstore": episodes kept on this computer's disk and played from there, also without Podfetch,
+    Podfetch's own downloads off meanwhile; back on the server, Podfetch downloads again and the files here go."""
+    @classmethod
+    def setUpClass(cls):
+        cls.tmp = Path(temp_dir("kino-podstore-"))
+        cls.audio = make_audio(cls.tmp / "episode.ogg", EPISODE_SECONDS)
+        cls.mpv_dir = fake_mpv_dir(cls.tmp, speed=1)
+
+    def setUp(self):
+        self.mock = MockJellyfin().start()
+        self.pf = MockPodfetch(audio_path=self.audio).start()
+        self.b = Backend(self.mock.url, mpv_dir=self.mpv_dir,
+                         env={"KINO_OFFLINE_FREE_MIN": "0", "KINO_OFFLINE_EVERY": "1", "KINO_ABS_SYNC": "0.5"}).start()
+        sign_in(self.b, self.pf)
+        self.root = self.b.tmp / "data" / "kino" / "offline"
+
+    def tearDown(self):
+        self.b.request("/music/control", {"cmd": "stop"})
+        self.b.stop()
+        self.mock.stop()
+        self.pf.stop()
+
+    def kept(self):
+        try:
+            return json.loads((self.root / "index.json").read_text())["pod"]
+        except (OSError, ValueError, KeyError):
+            return {}
+
+    def status(self):
+        return self.b.request("/music/status")[1]
+
+    def test_off_by_default(self):
+        s = self.b.request("/settings")[1]
+        self.assertEqual((s["podstore"], s["podStore"]["mode"], s["podStore"]["items"]), ("server", "server", 0))
+        self.b.request("/pf/podcasts")
+        self.assertTrue(self.pf.settings["autoDownload"], "Podfetch's own downloads left alone")
+        self.assertFalse((self.root / "podcasts").exists())
+        self.assertFalse((self.root / "answers").exists(), "nothing kept for later")
+
+    def test_kept_here_and_played_from_here(self):
+        self.pf.heard["e-22222222"] = EPISODE_SECONDS  # heard to the end: not kept
+        self.assertEqual(self.b.request("/settings", {"podstore": "device"})[0], 200)
+        wait_for(lambda: set(self.kept()) == {"e-11111111", "e-33333333"}, msg=f"the unheard ones kept: {self.kept()}")
+        self.assertFalse(self.pf.settings["autoDownload"], "Podfetch downloads no more itself")
+        for episode_id, entry in self.kept().items():
+            f = self.root / entry["file"]
+            self.assertEqual(f.read_bytes(), self.audio.read_bytes(), episode_id)
+            self.assertEqual(f.suffix, ".ogg")
+        self.assertEqual(self.kept()["e-11111111"]["show"], "Zeitfragen")
+        self.assertEqual([c["title"] for c in self.kept()["e-11111111"]["chapters"]], ["Intro", "Main"])
+        self.assertFalse(list(self.root.rglob("*.part")))
+        s = self.b.request("/settings")[1]
+        self.assertEqual((s["podStore"]["mode"], s["podStore"]["items"]), ("device", 2))
+        self.assertEqual(s["podStore"]["bytes"], 2 * self.audio.stat().st_size)
+        fetched = len(self.pf.streamed)
+        self.assertEqual(self.b.request("/pf/play", {"id": "e-11111111"})[0], 200)
+        wait_for(lambda: (self.status().get("pos") or 0) > 0.5, msg="playing")
+        self.assertEqual(len(self.pf.streamed), fetched, "played from this disk, not fetched again")
+        wait_for(lambda: any(e == "e-11111111" and t > 0 for e, t in self.pf.reports), msg="Podfetch still hears where it is")
+        self.assertNotIn(PF_API_KEY, self.b.logtext())
+
+    def test_without_podfetch(self):
+        self.b.request("/settings", {"podstore": "device"})
+        wait_for(lambda: len(self.kept()) == 3, msg=f"kept: {self.kept()}")
+        podcasts, page = self.b.request("/pf/podcasts")[1], self.b.request("/pf/podcast/p1")[1]
+        self.assertEqual(self.b.request("/pf/cover/p1")[0], 200)
+        self.pf.stop()  # the home network away
+        try:
+            self.assertEqual(self.b.request("/pf/session")[1], {"configured": True, "ready": True, "offline": True})
+            self.assertEqual(self.b.request("/pf/podcasts")[1], podcasts, "the podcasts as shown last")
+            self.assertEqual(self.b.request("/pf/podcast/p1")[1], page)
+            self.assertEqual(self.b.request("/pf/cover/p1")[0], 200, "its picture too")
+            self.assertEqual(self.b.request("/pf/recent")[0], 503, "never shown: nothing to show")
+            self.assertEqual(self.b.request("/pf/play", {"id": "e-22222222"})[0], 200)
+            wait_for(lambda: (self.status().get("pos") or 0) > 1.5, msg="playing from this disk")
+            self.assertEqual(self.status()["queue"][0]["title"], "Episode 1: First")
+            self.b.request("/music/control", {"cmd": "stop"})
+            wait_for(lambda: not self.status().get("active"), msg="stopped")
+            heard = json.loads((self.root / "index.json").read_text())["pos"]["pod:e-22222222"]
+            self.assertFalse(heard["sent"])
+            self.assertGreater(heard["pos"], 1)
+            ep = next(e for e in self.b.request("/pf/podcast/p1")[1]["episodes"] if e["id"] == "e-22222222")
+            self.assertEqual(ep["pos"], heard["pos"], "the page shows where it was heard to here")
+            self.assertEqual(self.b.request("/pf/play", {"id": "e-22222222"})[0], 200)
+            wait_for(lambda: (self.status().get("pos") or 0) >= heard["pos"], msg="on from there")
+            self.b.request("/music/control", {"cmd": "stop"})
+            wait_for(lambda: not self.status().get("active"), msg="stopped")
+        finally:
+            self.pf.start()  # back
+        wait_for(lambda: (self.pf.heard.get("e-22222222") or 0) >= 1, msg=f"told to Podfetch once it answers: {self.pf.reports}")
+        wait_for(lambda: json.loads((self.root / "index.json").read_text())["pos"]["pod:e-22222222"]["sent"], msg="sent")
+        self.assertNotIn(PF_API_KEY, self.b.logtext())
+
+    def test_back_on_the_server(self):
+        self.b.request("/settings", {"podstore": "device"})
+        wait_for(lambda: len(self.kept()) == 3, msg=f"kept: {self.kept()}")
+        self.b.request("/pf/podcasts")
+        self.pf.episodes[0]["status"] = False  # Podfetch's own copy gone meanwhile
+        self.assertEqual(self.b.request("/settings", {"podstore": "server"})[0], 200)
+        wait_for(lambda: not self.kept(), msg="the files here removed")
+        self.assertTrue(self.pf.settings["autoDownload"], "Podfetch downloads again")
+        self.assertEqual(self.pf.downloads, ["e-11111111"], "the one Podfetch no longer had, downloaded there again")
+        self.assertEqual(list((self.root / "podcasts").rglob("*.*")) if (self.root / "podcasts").exists() else [], [])
+        wait_for(lambda: not (self.root / "answers" / "pf").exists(), msg="nothing kept for later any more")
+
+    def test_podfetch_downloads_left_off_by_someone_else(self):
+        self.pf.settings["autoDownload"] = False
+        self.b.request("/settings", {"podstore": "device"})
+        wait_for(lambda: len(self.kept()) == 3, msg="kept")
+        self.b.request("/settings", {"podstore": "server"})
+        wait_for(lambda: not self.kept(), msg="removed")
+        self.assertFalse(self.pf.settings["autoDownload"], "not turned on: Matinee did not turn it off")
+
+    def test_invalid_value(self):
+        self.assertEqual(self.b.request("/settings", {"podstore": "elsewhere"})[0], 400)
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -59,6 +59,9 @@ class MockPodfetch:
                          "feedUrl": "https://feeds.example/p3.xml", "artworkUrl600": "http://insecure.example/222.jpg",
                          "primaryGenreName": "Society & Culture", "trackCount": 9}]
         self.followed = []   # directory ids Matinee followed
+        # its own settings (only those Matinee reads), and the episodes it was asked to download again
+        self.settings = {"id": "1", "autoDownload": True, "autoCleanup": True, "autoCleanupDays": 30, "podcastPrefill": 5}
+        self.downloads = []
         self.slow = 0        # seconds the list of podcasts takes, as a slow server's
         self.port = 0
 
@@ -171,6 +174,21 @@ class MockPfHandler(BaseHTTPRequestHandler):
             m.heard[body["podcastEpisodeId"]] = body["time"]
             m.reports.append((body["podcastEpisodeId"], body["time"]))
             return self.reply(b"", 200, "text/plain")
+        if p == "/api/v1/settings" and method == "GET":
+            return self.reply(m.settings)
+        if p == "/api/v1/settings" and method == "PUT":  # the whole of them, as Podfetch wants
+            body = json.loads(self.rfile.read(int(self.headers.get("Content-Length", 0))) or b"null")
+            if not isinstance(body, dict) or set(body) != set(m.settings):
+                return self.reply(b"Unprocessable Entity", 422, "text/plain")
+            m.settings = body
+            return self.reply(m.settings)
+        found = re.fullmatch(r"/api/v1/podcasts/([\w-]+)/episodes/download", p)
+        if method == "PUT" and found:  # by the episode's episode_id, as Podfetch
+            if found.group(1) not in eps:
+                return self.reply(b"Not Found", 404, "text/plain")
+            m.downloads.append(found.group(1))
+            eps[found.group(1)]["status"] = True
+            return self.reply(b"", 200, "text/plain")
         found = re.fullmatch(r"/api/v1/podcasts/0/([^/]+)/search", p)
         if method == "GET" and found:  # the directory, as Podfetch passes its answer on
             term = urllib.parse.unquote(found.group(1)).lower()
@@ -244,3 +262,6 @@ class MockPfHandler(BaseHTTPRequestHandler):
 
     def do_DELETE(self):
         self.route("DELETE")
+
+    def do_PUT(self):
+        self.route("PUT")

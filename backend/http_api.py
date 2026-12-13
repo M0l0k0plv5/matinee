@@ -160,16 +160,25 @@ class Handler(BaseHTTPRequestHandler):
         if self.path == "/music/session":
             return self.send(200, json.dumps(nd_session()).encode())
         if self.path == "/abs/session":
-            return self.send(200, json.dumps(abs_session()).encode())
+            s = abs_session()
+            if s.get("error") == "abs_unreachable" and offline.offline_ready("abs"):
+                s = {"configured": True, "ready": True, "offline": True}  # shown from what was kept here
+            return self.send(200, json.dumps(s).encode())
         if self.path == "/abs/progress":  # how far each book has been heard, for the marks on their covers
             try:
                 me = absj("/api/me")
             except (AbsError, LookupError) as e:
+                kept = offline.recall("abs", "/progress")
+                if kept and str(e) == "abs_unreachable":  # as before, with what was heard here since
+                    return self.send(200, kept[1])
                 return self.send(503, json.dumps({"error": str(e)}).encode())
-            return self.send(200, json.dumps({
+            progress = {
                 p["libraryItemId"]: {"progress": p.get("progress") or 0, "finished": bool(p.get("isFinished")),
                                      "at": int((p.get("lastUpdate") or 0) / 1000)}  # when last heard, for Up Next
-                for p in me.get("mediaProgress", []) if p.get("libraryItemId") and not p.get("episodeId")}).encode())
+                for p in me.get("mediaProgress", []) if p.get("libraryItemId") and not p.get("episodeId")}
+            body = json.dumps(progress).encode()
+            offline.remember("abs", "/progress", "application/json", body)
+            return self.send(200, body)
         if self.path.startswith("/abs/"):
             return self.abs_proxy()
         if self.path.startswith("/pf/"):
@@ -268,6 +277,8 @@ class Handler(BaseHTTPRequestHandler):
                                               "navidrome": {"server": services.ND.get("server"), "username": services.ND.get("username")} if services.ND.get("server") else None,
                                               "audiobookshelf": services.ABS_SERVER or None,
                                               "podfetch": {"server": services.PF.get("server"), "username": services.PF.get("username")} if services.PF.get("server") else None,
+                                              "podstore": setting("podstore"), "podStore": offline.status("pod") if services.PF.get("server") else None,
+                                              "bookstore": setting("bookstore"), "bookStore": offline.status("book") if services.ABS_SERVER else None,
                                               "display": str(conf.get("display", "auto")),
                                               "displayModes": display_choices() if display.IN_CAGE else None,
                                               "bluetooth": bluetooth_there(), "wifi": wifi_there(), "hdmi": hdmi_state(), "phoneRemote": phone_remote.remote_state(),
@@ -733,42 +744,61 @@ class Handler(BaseHTTPRequestHandler):
 
     def pf_get(self):
         """Podfetch for the UI, through the backend that signs in: the podcasts, one with its episodes, what is
-        begun and new, a podcast's picture."""
+        begun and new, a podcast's picture. Podfetch away, with the podcasts kept here: what it answered last."""
         path = urllib.parse.urlsplit(self.path).path[len("/pf"):]
+        m = re.fullmatch(r"/(podcast|cover)/([\w-]{1,100})", path)
         try:
             if path == "/session":
-                return self.send(200, json.dumps(pf_session()).encode())
-            if path == "/podcasts":
-                return self.send(200, json.dumps({"podcasts": pf_podcasts()}).encode(), "application/json", [("Cache-Control", "no-store")])
-            if path == "/recent":
-                return self.send(200, json.dumps(pf_recent()).encode(), "application/json", [("Cache-Control", "no-store")])
+                s = pf_session()
+                if s.get("error") == "pf_unreachable" and offline.offline_ready("pf"):
+                    s = {"configured": True, "ready": True, "offline": True}  # shown from what was kept here
+                return self.send(200, json.dumps(s).encode())
             if path == "/find":  # ?q=: podcasts to follow, from the podcast directory
                 term = urllib.parse.parse_qs(urllib.parse.urlsplit(self.path).query).get("q", [""])[0].strip()[:100]
                 return self.send(200, json.dumps({"podcasts": pf_find(term) if len(term) >= 2 else []}).encode(),
                                  "application/json", [("Cache-Control", "no-store")])
-            m = re.fullmatch(r"/(podcast|cover)/([\w-]{1,100})", path)
-            if not m:
+            if path == "/podcasts":
+                ctype, body = "application/json", json.dumps({"podcasts": pf_podcasts()}).encode()
+            elif path == "/recent":
+                ctype, body = "application/json", json.dumps(pf_recent()).encode()
+            elif m and m.group(1) == "podcast":
+                ctype, body = "application/json", json.dumps(pf_podcast_page(m.group(2))).encode()
+            elif m:
+                ctype, body = pf_cover(m.group(2))
+            else:
                 return self.send(404, b"{}")
-            if m.group(1) == "podcast":
-                return self.send(200, json.dumps(pf_podcast_page(m.group(2))).encode(), "application/json", [("Cache-Control", "no-store")])
-            ctype, data = pf_cover(m.group(2))  # kept by Chromium for a week, as the other covers
-            return self.send(200, data, ctype, [("Cache-Control", "max-age=604800"), *PROXIED])
         except PfError as e:
+            kept = offline.recall("pf", path) if str(e) == "pf_unreachable" else None
+            if kept:
+                return self.send(200, kept[1], kept[0], [("Cache-Control", "no-store"), *PROXIED])
             return self.send(503, json.dumps({"error": str(e)}).encode())
         except LookupError:
             return self.send(404, b"{}")
         except (OSError, ValueError):
+            kept = offline.recall("pf", path)
+            if kept:
+                return self.send(200, kept[1], kept[0], [("Cache-Control", "no-store"), *PROXIED])
             return self.send(502, json.dumps({"error": "pf_unreachable"}).encode())
+        offline.remember("pf", path, ctype, body)
+        if m and m.group(1) == "cover":  # kept by Chromium for a week, as the other covers
+            return self.send(200, body, ctype, [("Cache-Control", "max-age=604800"), *PROXIED])
+        return self.send(200, body, ctype, [("Cache-Control", "no-store")])
 
     def abs_proxy(self):
         """Audiobookshelf for the UI, with the backend's token: only reading, only the paths in ABS_PATHS."""
         u = urllib.parse.urlsplit(self.path[len("/abs"):])
         if not ABS_PATHS.fullmatch(u.path):
             return self.send(403, b"{}")
+        key = u.path + (f"?{u.query}" if u.query else "")
         try:
-            status, ctype, body = abs_request(u.path + (f"?{u.query}" if u.query else ""))
+            status, ctype, body = abs_request(key)
         except AbsError as e:
+            kept = offline.recall("abs", key) if str(e) == "abs_unreachable" else None
+            if kept:  # Audiobookshelf away: what it answered last
+                return self.send(200, kept[1], kept[0], [("Cache-Control", "no-store"), *PROXIED])
             return self.send(503, json.dumps({"error": str(e)}).encode())
+        if status == 200 and not u.path.endswith("/search"):  # a search's answer is not kept: one for every word typed
+            offline.remember("abs", key, ctype, body)
         cover = u.path.endswith("/cover") and status == 200  # the picture, kept by Chromium for a week
         self.send(status, body, ctype, [("Cache-Control", "max-age=604800" if cover else "no-store"), *PROXIED])
 

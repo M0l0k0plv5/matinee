@@ -22,6 +22,7 @@ SETTINGS = {"language": core.LANGS, "quality": ("auto", "original", "20", "8", "
             "moviesound": ("level", "original"), "subsize": ("s", "m", "l", "xl"), "autooff": ("off", "2", "4", "8"),
             "startwith": ("menu", "last", "live"), "autoupdate": ("off", "on"), "updatecheck": ("auto", "manual"),
             "skipintro": ("off", "offer", "auto"), "substyle": ("outline", "box"), "phoneremote": ("off", "on"),
+            "podstore": ("server", "device"), "bookstore": ("server", "device"),
             "spoilers": ("show", "hide"), "sounds": ("off", "low", "medium", "high"),
             "soundkind": ("click", "tap", "wood", "glass", "soft"), "badges": ("all", "missing", "off"),
             "effects": ("auto", "full", "calm", "light"), "textsize": ("normal", "large"), "motion": ("full", "less"), "size": ("auto", "tv", "desk"),
@@ -33,7 +34,7 @@ DEFAULTS = {"screensaver": 10, "ask": 3, "audio": "auto", "subtitles": "off", "s
             "moviesound": "level", "subsize": "m", "autooff": "off", "startwith": "menu", "autoupdate": "off", "updatecheck": "auto", "phoneremote": "off",
             "skipintro": "offer", "substyle": "outline", "spoilers": "show", "sounds": "medium", "soundkind": "click",
             "badges": "all", "effects": "auto", "textsize": "normal", "motion": "full",
-            "size": "auto", "sync": "on", "maxage": "off"}
+            "size": "auto", "sync": "on", "maxage": "off", "podstore": "server", "bookstore": "server"}
 SUB_SCALE = {"s": 0.8, "m": 1.0, "l": 1.25, "xl": 1.5}  # subsize: the subtitles' size, as mpv's --sub-scale
 # substyle "box": white letters without their outline on a dark box (70 %), a little room around them, easier to read
 # on bright pictures; styled subtitles (ASS) keep their own look
@@ -114,6 +115,9 @@ def save_settings(changes):
         display.apply_display(str(changes["display"]))
     if "phoneremote" in changes:
         phone_remote.apply()
+    if "podstore" in changes or "bookstore" in changes:  # podcasts or audiobooks kept on this disk, or on the server again
+        from . import offline
+        offline.changed()
     syncing.sync.changed(CONF_FILE)
 
 

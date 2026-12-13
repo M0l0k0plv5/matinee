@@ -218,6 +218,21 @@ Jellyfin's library settings, put TheMovieDb above TheTVDB for films.
   from there. Heard to the end, a book is marked as finished. A book's page marks it as heard, or as not heard (from the
   start again), a begun one either way, as a begun movie can be marked as watched or not; OK held on a book's tile
   does the same, and starts a begun one over.
+- **Where the books are kept** (Settings → Audiobooks → Audiobooks Kept): on the server only, or on this device too.
+  On this device, Matinee keeps a copy of every book begun and of those played here in the last two weeks on the
+  computer's own disk and plays it from there; Audiobookshelf keeps its own files. Back on the server, the copies go.
+  See [Without the server](#without-the-server).
+
+## Without the server
+
+With podcasts or audiobooks kept on this device, they go on when their server cannot be reached (the home network or
+its internet down, the server off): the podcasts' and books' pages, lists and pictures as they were shown last, with
+where things were heard to here since; what is kept here plays, from where it was left (here, or on another device
+as the server said last). Where it was heard to here reaches the server once it answers again. What is not kept here
+cannot play until then. The files lie in `~/.local/share/kino/offline`
+(or `KINO_OFFLINE_DIR`): `podcasts/`, `books/`, `answers/` (what the servers answered last) and `index.json`. Matinee
+looks every 30 minutes, at the start and when a setting changes, and always leaves 5 GB free on the disk; "Kept Here"
+in the settings shows how many there are, their size and what is left free.
 
 ## Podcasts (Podfetch)
 
@@ -241,6 +256,13 @@ Jellyfin's library settings, put TheMovieDb above TheTVDB for films.
   then Podfetch adds it and its page opens; its episodes come in as Podfetch fetches them.
 - **Stop Following:** on a podcast's page, asked first: Podfetch forgets the podcast, its episodes and where they
   were heard, and keeps the episodes it downloaded or deletes them too.
+- **Where the episodes are kept** (Settings → Podcasts → Episodes Kept): on the server, as Podfetch downloads them, or
+  on this device. On this device, Matinee keeps the 3 newest episodes not heard yet of every podcast, and those begun, on
+  the computer's own disk and plays them from there; one played here stays two days after, the others go once heard.
+  They come from Podfetch where it has them, else from where the feed has them. Podfetch's own downloads (its setting
+  autoDownload) are turned off meanwhile, so the files are not kept twice; what it downloaded before stays until its
+  own cleanup. Back on the server, Podfetch downloads again, also the episodes kept here not heard yet, and the files
+  here are removed. See [Without the server](#without-the-server).
 - **Progress:** Podfetch hears where the episode is every 15 seconds and when it stops, so its web interface and app
   carry on from there. Heard to the end, it is told the whole length, which marks it as heard.
 - **The start at once:** opened again, the podcasts' start shows what it showed last and asks Podfetch behind it (it

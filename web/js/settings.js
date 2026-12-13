@@ -473,6 +473,16 @@ async function unhideAll() {
 // OK on a line of the settings: its choices, the one set ticked and chosen, as the options are
 let settingChoices = {};
 // what a setting is set to; the audio sync: for the sound output in use
+// Podcasts' episodes or audiobooks kept on this computer's disk (backend/offline.py): the choice, and how many are
+// here, their size and what is left free. kind: "pod" or "book"; st: the settings' podStore or bookStore
+const gb = (bytes) => (bytes / 1024 ** 3).toLocaleString(LANG, { maximumFractionDigits: bytes < 10 * 1024 ** 3 ? 1 : 0 });
+function keptHere(opt, st, kind, choice, line, part) {
+  if (!st) return "";
+  const what = [t(st.items === 1 ? `${kind}Stored1` : `${kind}StoredN`, { n: st.items }), t("gbSize", { n: gb(st.bytes) }),
+    ...(st.free != null ? [t("gbFree", { n: gb(st.free) })] : [])].join(" · ");
+  return part(t("keptHerePart"), choice(opt, t(`${kind}Store`), [["server", t("storeServer")], ["device", t("storeDevice")]], t(`${kind}StoreHint`))
+    + (st.mode === "device" || st.items ? line(`${kind}-stored`, t("storedHere"), esc(what), "", t(`${kind}StoredHint`)) : ""));
+}
 const settingValue = (s, opt) => (opt === "audiosync" ? String(s.audiosync?.ms ?? 0) : String(s[opt]));
 async function chooseSetting(el) {
   const { name, opts } = settingChoices[el.dataset.opt] ?? {};

@@ -48,6 +48,8 @@ The TV writes its choices into `config.json`:
 | `saverweather` | `on`, `off` | the weather under the clock (`weather`: a place, chosen on the TV) |
 | `sleepend` | `stop`, `poweroff` | what the sleep timer does at its end (power off: thin client only) |
 | `scrobble` | `on`, `off` | tell Navidrome what was heard |
+| `podstore` | `server`, `device` | podcast episodes kept on this device too ([features](features.md#without-the-server)) |
+| `bookstore` | `server`, `device` | audiobooks kept on this device too ([features](features.md#without-the-server)) |
 | `display` | `auto`, `native`, e.g. `1920x1080@120` | display mode on the thin client (see below) |
 | `thin_client` | `false`, `true` | the thin client's settings on a desktop too (see below) |
 | `simple` | set on the TV only | the simple settings: Settings → System turns them on with a four-digit code, which turning them off asks for again (only its salted hash is kept). Code forgotten: remove `simple` from `config.json` |
