@@ -291,6 +291,8 @@ def account_apply(bundle):
     PENDING_FILE.unlink(missing_ok=True)
     SIMILAR_FILE.unlink(missing_ok=True)
     forget_kept()
+    from . import offline
+    offline.drop_kept()  # this account's podcasts and books kept here, with progress not sent yet: never sent to the new one
     # this device's own session ends once the other account's is in place (not before: a disk full on the way leaves
     # it signed in as it was)
     if core.SERVER and state.get("token"):
@@ -385,6 +387,8 @@ def sign_out():
         sync.stopped = True
         for path in [*ACCOUNT_FILES.values(), PENDING_FILE, SIMILAR_FILE, SYNC_FILE]:
             path.unlink(missing_ok=True)
+    from . import offline
+    offline.drop_kept()  # podcasts and books kept here, with progress not sent yet: never sent to the next account
     with conf_changing() as c:
         kept = {k: v for k, v in c.items() if k in KEEP_SIGNED_OUT}
         c.clear()

@@ -1,6 +1,7 @@
 """Navidrome, Audiobookshelf and Podfetch: their clients, and adding them from the settings."""
 import base64
 import hashlib
+import http.client
 import ipaddress
 import json
 import os
@@ -78,7 +79,7 @@ def nd_request(method, params, creds=None):
         raise NavidromeError("nd_login_required")
     try:
         r = navidrome.request(f"/rest/{method}?{nd_query(params, creds)}")
-    except OSError as e:
+    except (OSError, http.client.HTTPException) as e:  # also an answer broken off (IncompleteRead), no OSError
         raise NavidromeError("nd_unreachable") from e
     return r.status, r.headers.get("Content-Type", "application/json"), r.body
 
@@ -169,7 +170,7 @@ def abs_request(path, method="GET", body=None, token=None):
             data, headers["Content-Type"] = json.dumps(body).encode(), "application/json"
         try:
             r = audiobookshelf.request(path, method, data, headers)
-        except OSError as e:
+        except (OSError, http.client.HTTPException) as e:  # also an answer broken off (IncompleteRead), no OSError
             raise AbsError("abs_unreachable") from e
         if r.status == 401 and not token and attempt == 0:
             abs_creds.clear()
@@ -255,7 +256,7 @@ def pf_request(path, method="GET", body=None, auth=None):
             data, headers["Content-Type"] = json.dumps(body).encode(), "application/json"
         try:
             r = podfetch.request(path, method, data, headers)
-        except OSError as e:
+        except (OSError, http.client.HTTPException) as e:  # also an answer broken off (IncompleteRead), no OSError
             raise PfError("pf_unreachable") from e
         if r.status in (401, 403):
             if auth is None and attempt == 0:
@@ -377,7 +378,9 @@ PF_IMAGE_TYPES = ("image/jpeg", "image/png", "image/webp", "image/gif", "image/a
 
 
 def _pf_public_host(host):
-    """True when host resolves only to public addresses (blocks SSRF from external RSS cover URLs)."""
+    """True when host resolves only to public addresses (blocks SSRF from external RSS cover URLs). Public means
+    is_global: is_private leaves out Tailscale's 100.64.0.0/10 (shared address space) and its 100.100.100.100; an
+    IPv6 address carrying an IPv4 one (::ffff:a.b.c.d) is judged by that."""
     if not host:
         return False
     try:
@@ -385,26 +388,52 @@ def _pf_public_host(host):
     except OSError:
         return False
     for _, _, _, _, sa in infos:
-        ip = ipaddress.ip_address(sa[0])
-        if ip.is_private or ip.is_loopback or ip.is_link_local or ip.is_multicast or ip.is_reserved or ip.is_unspecified:
+        try:
+            ip = ipaddress.ip_address(sa[0])
+        except ValueError:
+            return False
+        ip = getattr(ip, "ipv4_mapped", None) or ip
+        if not ip.is_global or ip.is_multicast:
             return False
     return bool(infos)
 
 
-class _SafeCoverRedirect(urllib.request.HTTPRedirectHandler):
-    """Strip Podfetch Authorization on cross-host redirects and reject private targets."""
+def _origin(url):
+    """(scheme, host, port) of an address, the port filled in where it goes without saying."""
+    u = urllib.parse.urlsplit(url or "")
+    try:
+        port = u.port or {"http": 80, "https": 443}.get(u.scheme)
+    except ValueError:  # not a number, or above 65535
+        port = None
+    return u.scheme, (u.hostname or "").lower(), port
 
-    def __init__(self, own_host):
-        self.own_host = own_host
+
+def _same_server(url, own):
+    """Whether url is on the server own (an _origin, or None for none) names: the very same scheme, host and port,
+    or the same host turned to https (a proxy in front of it may send http:// there). Not another port of that host
+    (Jellyfin on 8096, say), nor https turned to http."""
+    if not own or not own[1]:
+        return False
+    o = _origin(url)
+    return o == own or (o[1] == own[1] and o[0] == "https" and o[2] == 443)
+
+
+class _SafeCoverRedirect(urllib.request.HTTPRedirectHandler):
+    """Redirects only to public addresses, or to the server own names (an _origin; None for an address from a feed,
+    which may never lead to the server's own network); its sign-in (Authorization) only ever goes to that server."""
+
+    def __init__(self, own):
+        self.own = own
 
     def redirect_request(self, req, fp, code, msg, headers, newurl):
         u = urllib.parse.urlsplit(newurl)
+        own = _same_server(newurl, self.own)
         if u.scheme not in ("http", "https"):
             raise urllib.error.HTTPError(newurl, code, "blocked redirect", headers, fp)
-        if u.hostname != self.own_host and not _pf_public_host(u.hostname):
+        if not own and not _pf_public_host(u.hostname):
             raise urllib.error.HTTPError(newurl, code, "blocked redirect", headers, fp)
         nxt = super().redirect_request(req, fp, code, msg, headers, newurl)
-        if nxt and u.hostname != self.own_host:
+        if nxt and not own:
             nxt.remove_header("Authorization")
         return nxt
 
@@ -418,12 +447,11 @@ def pf_cover(pid):
     u = urllib.parse.urlsplit(url)
     if u.scheme not in ("http", "https") or not u.hostname:
         raise LookupError(pid)
-    own_host = urllib.parse.urlsplit(PF_SERVER).hostname
-    own = u.hostname == own_host
+    own = _origin(url) == _origin(PF_SERVER)  # Podfetch's own (pf_url gave it Podfetch's address)
     if not own and not _pf_public_host(u.hostname):
         raise LookupError(pid)
     headers = {"User-Agent": "Matinee", **(pf_auth_header(PF.get("username"), pf_password()) if own else {})}
-    opener = urllib.request.build_opener(_SafeCoverRedirect(own_host))
+    opener = urllib.request.build_opener(_SafeCoverRedirect(_origin(PF_SERVER) if own else None))
     with opener.open(urllib.request.Request(url, headers=headers), timeout=15) as r:
         ctype = (r.headers.get("Content-Type") or "").split(";", 1)[0].strip().lower()
         data = r.read(10_000_001)
@@ -567,6 +595,8 @@ def configure_service(body):
         conf.pop(name, None)
         SERVICE_FILES[name].unlink(missing_ok=True)
         use_service(name, None)
+        if name in ("podfetch", "audiobookshelf"):  # what was kept here of it, and its progress not sent yet, go too
+            offline.drop_kept("pod" if name == "podfetch" else "book")
         return
     server_url = service_url(body.get("server"))
     if name == "podfetch":
@@ -763,6 +793,10 @@ book_reports = queue.Queue()
 BOOK_REPORT_RETRY = 2  # seconds before the report of an end is sent once more
 
 
+book_reporter_lock = threading.Lock()
+book_reporter_thread = None
+
+
 def book_reporter():
     while True:
         progress, what, report, finished = book_reports.get()
@@ -772,7 +806,15 @@ def book_reporter():
             print(f"Progress report failed: {e}", file=sys.stderr)
 
 
-threading.Thread(target=book_reporter, daemon=True).start()
+def book_report(item):
+    """A report onto the queue, its thread started with the first one (not on loading: display-mode and set-password
+    load the backend too, for its config, and send none)."""
+    global book_reporter_thread
+    with book_reporter_lock:
+        if book_reporter_thread is None:
+            book_reporter_thread = threading.Thread(target=book_reporter, daemon=True)
+            book_reporter_thread.start()
+    book_reports.put(item)
 
 
 class BookProgress:
@@ -807,7 +849,7 @@ class BookProgress:
         report = {"currentTime": (self.book["duration"] or self.pos) if finished else self.pos,
                   "timeListened": round(self.listened, 1), "duration": self.book["duration"]}
         self.listened = 0.0
-        book_reports.put((self, what, report, finished))
+        book_report((self, what, report, finished))
 
     def _send(self, what, report, finished):
         b = self.book

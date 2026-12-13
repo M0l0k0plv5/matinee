@@ -121,6 +121,19 @@ class ServerShTest(unittest.TestCase):
         self.assertIn(share["password"], r.stdout)
         self.assertEqual((self.home / ".config" / "kino" / "share.json").stat().st_mode & 0o777, 0o600)
 
+    def test_share_json_from_before_made_private_and_kept_as_json(self):
+        kept = self.home / ".config" / "kino" / "share.json"
+        kept.parent.mkdir(parents=True)
+        user = self.share_user()
+        kept.write_text(json.dumps({"name": "Matinee", "user": user, "password": 'with "quote" and \\ slash'}))
+        kept.chmod(0o644)  # written by an older Matinee, or by hand
+        self.assertEqual(self.run_server_sh("debian").returncode, 0)
+        self.assertEqual(kept.stat().st_mode & 0o777, 0o600, "umask counts only for a new file")
+        self.assertEqual(self.share()["password"], 'with "quote" and \\ slash', "still JSON, the password kept")
+
+    def share_user(self):
+        return subprocess.run(["id", "-un"], capture_output=True, text=True).stdout.strip()
+
     def test_kinos_service_may_write_into_the_media_folder(self):
         r = self.run_server_sh("debian", kino_active="1")
         self.assertEqual(r.returncode, 0)
@@ -149,10 +162,13 @@ class ServerShTest(unittest.TestCase):
         self.addCleanup(jf.stop)
         jf.fresh = True
         jf.stand_in = 2  # Jellyfin 12 starting: its stand-in's answer is not the server's
+        kept = self.home / ".config" / "kino" / "local-admin.json"
+        kept.parent.mkdir(parents=True)
+        kept.write_text("{}")
+        kept.chmod(0o644)  # left by an earlier run that broke off, with looser rights
         r = self.run_server_sh("debian", env={"KINO_LOCAL_JELLYFIN": jf.url, "KINO_JELLYFIN_WAIT": "20"})
         self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
         self.assertFalse(jf.fresh, "nobody else on the home network can be its first user now")
-        kept = self.home / ".config" / "kino" / "local-admin.json"
         admin = json.loads(kept.read_text())
         self.assertEqual(kept.stat().st_mode & 0o777, 0o600)
         self.assertEqual(jf.accounts, {admin["user"]: admin["password"]}, "for the TV to take over")

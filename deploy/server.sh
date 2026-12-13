@@ -69,7 +69,7 @@ sudo systemctl enable --now podman-auto-update.timer  # a new Jellyfin image onc
 echo "==> Jellyfin's startup wizard, before anyone else on the network"
 mkdir -p "$CONF"
 ( umask 077; python3 - "$JELLYFIN" "$CONF/local-admin.json" "${KINO_JELLYFIN_WAIT:-600}" <<'PY'
-import json, secrets, sys, time, urllib.request
+import json, os, secrets, sys, time, urllib.request
 url, keep, wait = sys.argv[1], sys.argv[2], float(sys.argv[3])
 AUTH = 'MediaBrowser Client="Matinee setup", Device="Matinee setup", DeviceId="kino-server-sh", Version="1"'
 
@@ -99,7 +99,9 @@ if info.get("StartupWizardCompleted") is not False:
     print("   done before")
     sys.exit(0)
 admin = {"user": "kino-setup", "password": secrets.token_urlsafe(24)}
-with open(keep, "w") as f:  # first: kept even if what follows breaks off
+fd = os.open(keep, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+os.fchmod(fd, 0o600)  # also one there before, made with looser rights (umask only counts for a new file)
+with os.fdopen(fd, "w") as f:  # first: kept even if what follows breaks off
     json.dump(admin, f)
 call("/Startup/Configuration", call("/Startup/Configuration") or {})
 call("/Startup/User")  # Jellyfin makes its first user on this
@@ -142,7 +144,12 @@ if [ -z "$PASSWORD" ]; then
 fi
 printf '%s\n%s\n' "$PASSWORD" "$PASSWORD" | sudo smbpasswd -s -a "$USER_NAME" >/dev/null
 mkdir -p "$CONF"
-( umask 077; printf '{"name": "Matinee", "user": "%s", "password": "%s"}\n' "$USER_NAME" "$PASSWORD" > "$CONF/share.json" )
+# as JSON (a name or a password kept from before may hold a quote), for this user only: also a share.json there before
+python3 -c 'import json, os, sys
+fd = os.open(sys.argv[1], os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+os.fchmod(fd, 0o600)
+with os.fdopen(fd, "w") as f:
+    f.write(json.dumps({"name": "Matinee", "user": sys.argv[2], "password": sys.argv[3]}) + "\n")' "$CONF/share.json" "$USER_NAME" "$PASSWORD"
 # Fedora and openSUSE: SELinux lets Samba only at folders marked for it (asked of the kernel: openSUSE has no
 # selinuxenabled by itself)
 if [ -e "$SYS/sys/fs/selinux/enforce" ]; then

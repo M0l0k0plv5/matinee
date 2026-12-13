@@ -19,11 +19,13 @@ the server answered last), OFFLINE_DIR/index.json (what is kept, and where it wa
 left on the disk.
 """
 import hashlib
+import http.client
 import json
 import os
 import re
 import shutil
 import sys
+import tempfile
 import threading
 import time
 import urllib.parse
@@ -31,9 +33,9 @@ import urllib.request
 from pathlib import Path
 
 from . import services
-from .core import conf
-from .services import _pf_public_host, _SafeCoverRedirect, AbsError, absj, pf_auth_header, pf_episode, pf_password, \
-    pf_url, PF_ID, PfError, pfj
+from .core import conf, write_private
+from .services import _origin, _pf_public_host, _SafeCoverRedirect, AbsError, absj, pf_auth_header, pf_episode, \
+    pf_password, pf_url, PF_ID, PfError, pfj
 
 OFFLINE_DIR = Path(os.environ.get("KINO_OFFLINE_DIR")
             or Path(os.environ.get("XDG_DATA_HOME", Path.home() / ".local" / "share")) / "kino" / "offline")
@@ -59,6 +61,7 @@ lock = threading.RLock()
 wake = threading.Event()
 wanted = {"pod": [], "book": []}  # ids asked for while played (streamed meanwhile): fetched first
 busy = {}                          # while a file is fetched: {"id", "done" (bytes), "size"}
+generation = 0                     # one more each time all kept here is forgotten (forget): a fetch begun before keeps nothing
 _index = None
 
 
@@ -87,12 +90,19 @@ def load():
         return _index
 
 
+def private_dir():
+    """OFFLINE_DIR, made if missing, for this user only (what was heard, the answers kept, the files)."""
+    OFFLINE_DIR.mkdir(parents=True, exist_ok=True)
+    try:
+        os.chmod(OFFLINE_DIR, 0o700)
+    except OSError:
+        pass
+
+
 def save():
     with lock:
-        OFFLINE_DIR.mkdir(parents=True, exist_ok=True)
-        tmp = INDEX.with_suffix(".tmp")
-        tmp.write_text(json.dumps(load()))
-        tmp.replace(INDEX)
+        private_dir()
+        write_private(INDEX, json.dumps(load()))
 
 
 def inside(rel):
@@ -156,12 +166,20 @@ def remember(service, key, ctype, body):
     if mode("pod" if service == "pf" else "book") != "device" or len(body) > ANSWER_MAX:
         return
     f = answer_file(service, key)
+    tmp = None
     try:
+        private_dir()
         f.parent.mkdir(parents=True, exist_ok=True)
-        tmp = f.with_suffix(".tmp")
-        tmp.write_text(json.dumps({"key": key, "type": ctype, "body": body.decode("latin-1"), "at": time.time()}))
-        tmp.replace(f)
+        # a file of its own for each write (two requests for the same page at once), for this user only; no fsync,
+        # unlike write_private: it is only what was shown last, written with every answer
+        fd, tmp = tempfile.mkstemp(dir=f.parent, prefix=f.name + ".", suffix=".tmp")
+        with os.fdopen(fd, "w") as out:
+            os.fchmod(out.fileno(), 0o600)
+            out.write(json.dumps({"key": key, "type": ctype, "body": body.decode("latin-1"), "at": time.time()}))
+        os.replace(tmp, f)
     except OSError as e:
+        if tmp:
+            Path(tmp).unlink(missing_ok=True)
         print(f"Not kept for later: {e}", file=sys.stderr)
 
 
@@ -217,7 +235,9 @@ def book_progress_here(progress, then):
     """Audiobookshelf's progress of the books (as /abs/progress gives it, kept at then) with where they were heard to
     since."""
     progress = dict(progress or {})
-    for key in list(load()["pos"]):
+    with lock:
+        keys = list(load()["pos"])
+    for key in keys:
         p = key.startswith("book:") and since("book", key[5:], then)
         if p:
             d = float(p.get("duration") or 0)
@@ -257,7 +277,9 @@ def heard_at(kind, item_id):
 
 def send_unsent():
     """Where things were heard to without the server, told to it now (stops at the first it still does not hear)."""
-    for key, p in list(load()["pos"].items()):
+    with lock:
+        unsent = [(key, p) for key, p in load()["pos"].items() if not p.get("sent")]
+    for key, p in unsent:
         if p.get("sent"):
             continue
         kind, item_id = key.split(":", 1)
@@ -291,6 +313,7 @@ def kind_of(name, ctype=""):
 def fetch_file(url, headers, own, dest_stem, still):
     """One file onto the disk: its part file first, renamed when whole. Its path, None when it did not come, False when
     there is no room. still(): whether it is still wanted (else stopped)."""
+    private_dir()
     dest_stem.parent.mkdir(parents=True, exist_ok=True)
     part = dest_stem.with_suffix(".part")
     opener = urllib.request.build_opener(_SafeCoverRedirect(own))
@@ -316,7 +339,7 @@ def fetch_file(url, headers, own, dest_stem, still):
                 raise OSError(f"{busy['done']} of {size} bytes")
         part.replace(f)
         return f
-    except OSError as err:
+    except (OSError, http.client.HTTPException) as err:  # also an answer broken off (IncompleteRead), no OSError
         part.unlink(missing_ok=True)
         print(f"Not kept here: {dest_stem.name}: {err}", file=sys.stderr)
         return None if shutil.disk_usage(OFFLINE_DIR).free >= FREE_MIN else False
@@ -339,6 +362,28 @@ def remove(kind, item_id):
 
 def drop_answers(service):
     shutil.rmtree(ANSWERS / service, ignore_errors=True)
+
+
+def drop_kept(kind=None):
+    """All kept here of the podcasts ("pod"), the books ("book") or both (None) gone: the files, the answers kept, and
+    where things were heard to, also what the server has not heard yet (it is the account's or the server's that is
+    gone: never sent to the next one). On signing out, taking another account over, removing Podfetch or
+    Audiobookshelf. A fetch under way stops and keeps nothing."""
+    global generation
+    with lock:
+        generation += 1
+        index = load()
+        for k in ("pod", "book") if kind is None else (kind,):
+            index[k].clear()
+            wanted[k].clear()
+            for key in [x for x in index["pos"] if x.startswith(k + ":")]:
+                del index["pos"][key]
+            shutil.rmtree(OFFLINE_DIR / ("podcasts" if k == "pod" else "books"), ignore_errors=True)
+            drop_answers("pf" if k == "pod" else "abs")
+            if k == "pod":
+                index["server_off"] = False  # that Podfetch is no longer Matinee's to turn back on
+        if OFFLINE_DIR.is_dir():
+            save()
 
 
 def prune_answers():
@@ -402,7 +447,8 @@ def pods_to_keep():
     yet and those begun; one played here not long ago too."""
     keep = {}
     now = time.time()
-    recent = {k for k, v in load()["pod"].items() if now - float(v.get("played") or 0) < KEEP_PLAYED}
+    with lock:
+        recent = {k for k, v in load()["pod"].items() if now - float(v.get("played") or 0) < KEEP_PLAYED}
     for p in pfj("/api/v1/podcasts"):
         pid = str((p or {}).get("id") or "")
         if not ITEM_ID.fullmatch(pid):
@@ -419,7 +465,9 @@ def pods_to_keep():
             begun = ep["pos"] > 0 and not ep["finished"]
             fresh = not ep["finished"] and ep["pos"] == 0 and new < KEEP_NEW
             new += fresh
-            if begun or fresh or ep["id"] in recent or ep["id"] in wanted["pod"]:
+            with lock:
+                asked = ep["id"] in wanted["pod"]
+            if begun or fresh or ep["id"] in recent or asked:
                 keep[ep["id"]] = (p, e)
                 heard_there("pod", ep["id"], ep["pos"], ep["duration"], ep["finished"])
     return keep
@@ -428,16 +476,16 @@ def pods_to_keep():
 def pod_source(e):
     """Where to fetch an episode from: (address, headers, Podfetch's own host), or None. Podfetch's copy where it has
     one (with Podfetch's sign-in), else where its feed has it (a public address only)."""
-    own = urllib.parse.urlsplit(services.PF_SERVER).hostname
+    own = _origin(services.PF_SERVER)
     if e.get("status") and e.get("local_url"):
         url = pf_url(e["local_url"])
-        if urllib.parse.urlsplit(url).hostname == own:
+        if _origin(url) == own:
             return url, pf_auth_header(services.PF.get("username"), pf_password()), own
     url = str(e.get("url") or "")
     u = urllib.parse.urlsplit(url)
     if u.scheme not in ("http", "https") or not _pf_public_host(u.hostname):
         return None
-    return url, {}, own
+    return url, {}, None  # from where its feed has it: never redirected into the home network, Podfetch's host too
 
 
 def fetch_pod(episode_id, p, e):
@@ -446,7 +494,9 @@ def fetch_pod(episode_id, p, e):
     if not src:
         return True  # nowhere to fetch it from: streamed, as before
     pid = str(p.get("id"))
-    f = fetch_file(*src, OFFLINE_DIR / "podcasts" / re.sub(r"[^\w-]", "_", pid) / episode_id, lambda: mode("pod") == "device")
+    gen = generation
+    f = fetch_file(*src, OFFLINE_DIR / "podcasts" / re.sub(r"[^\w-]", "_", pid) / episode_id,
+                   lambda: mode("pod") == "device" and generation == gen)
     if not f:
         return f is None
     try:
@@ -456,6 +506,9 @@ def fetch_pod(episode_id, p, e):
     except (PfError, LookupError, OSError):
         chapters = []
     with lock:
+        if generation != gen:  # forgotten meanwhile
+            f.unlink(missing_ok=True)
+            return True
         load()["pod"][episode_id] = {"podcast": pid, "show": p.get("name") or "", "title": e.get("name") or "",
                                      "file": str(f.relative_to(OFFLINE_DIR)), "size": f.stat().st_size,
                                      "duration": e.get("total_time") or 0, "chapters": chapters, "at": time.time(), "played": 0}
@@ -556,12 +609,13 @@ def book_entry(item_id, at=None):
 def books_to_keep():
     """{item id: True} for the books that belong here now: those begun, and those played here lately."""
     now = time.time()
-    keep = {k: True for k, v in load()["book"].items() if now - float(v.get("played") or 0) < KEEP_BOOK_PLAYED}
+    with lock:
+        keep = {k: True for k, v in load()["book"].items() if now - float(v.get("played") or 0) < KEEP_BOOK_PLAYED}
     for li in absj("/api/me/items-in-progress").get("libraryItems") or []:
         if isinstance(li, dict) and ITEM_ID.fullmatch(str(li.get("id") or "")) and li.get("mediaType", "book") == "book":
             keep[li["id"]] = True
-    for item_id in wanted["book"]:
-        keep[item_id] = True
+    with lock:
+        keep.update(dict.fromkeys(wanted["book"], True))
     for mp in absj("/api/me").get("mediaProgress") or []:
         if isinstance(mp, dict) and mp.get("libraryItemId") in keep and not mp.get("episodeId"):
             heard_there("book", mp["libraryItemId"], mp.get("currentTime"), mp.get("duration"), mp.get("isFinished"))
@@ -578,20 +632,25 @@ def fetch_book(item_id):
     token = services.abs_creds.get("token")
     if not token:
         return True
-    own = urllib.parse.urlsplit(services.ABS_SERVER).hostname
+    own = _origin(services.ABS_SERVER)
     folder = OFFLINE_DIR / "books" / item_id
+    gen = generation
     done = []
     for i, t in enumerate(tracks):
         stem = folder / f"{i + 1:03d}"
         have = next((f for f in folder.glob(f"{i + 1:03d}.*") if f.suffix != ".part"), None) if folder.is_dir() else None
         if not have:
             url = f"{services.ABS_SERVER}/api/items/{item_id}/file/{t['ino']}"
-            have = fetch_file(url, {"Authorization": f"Bearer {token}"}, own, stem, lambda: mode("book") == "device")
+            have = fetch_file(url, {"Authorization": f"Bearer {token}"}, own, stem,
+                              lambda: mode("book") == "device" and generation == gen)
             if not have:
                 return have is None
         done.append({"file": str(have.relative_to(OFFLINE_DIR)), "duration": t["duration"]})
     meta = media.get("metadata") or {}
     with lock:
+        if generation != gen:  # forgotten meanwhile
+            shutil.rmtree(folder, ignore_errors=True)
+            return True
         load()["book"][item_id] = {
             "title": meta.get("title") or "", "author": meta.get("authorName") or "", "tracks": done, "v": item.get("updatedAt"),
             "size": sum(inside(x["file"]).stat().st_size for x in done), "duration": float(media.get("duration") or 0),
@@ -637,19 +696,21 @@ def books_back():
 # ---------- The looks ----------
 
 def look():
-    """Where things were heard to without the server first, then what is kept here."""
+    """Where things were heard to without the server first, then what is kept here: the podcasts and the books each
+    on their own (Podfetch away does not keep the books from being kept, nor the other way round)."""
     send_unsent()
     prune_answers()
-    if services.podfetch:
-        if mode("pod") == "device":
-            keep_pods()
-        else:
-            pods_back()
-    if services.audiobookshelf:
-        if mode("book") == "device":
-            keep_books()
-        else:
-            books_back()
+    for kind, there, keep, back in (("pod", services.podfetch, keep_pods, pods_back),
+                                    ("book", services.audiobookshelf, keep_books, books_back)):
+        if not there:
+            continue
+        try:
+            if mode(kind) == "device":
+                keep()
+            else:
+                back()
+        except (PfError, AbsError, LookupError, OSError) as e:
+            print(f"{'Podcasts' if kind == 'pod' else 'Audiobooks'} not kept here: {e}", file=sys.stderr)
 
 
 def worker():
@@ -665,7 +726,19 @@ def worker():
             print(f"Podcasts and audiobooks here: {e!r}", file=sys.stderr)
 
 
-threading.Thread(target=worker, daemon=True).start()
+worker_thread = None
+
+
+def start():
+    """The looks, in a thread of their own (once). Only the server itself starts it (server.py): display-mode and
+    set-password load the backend too, for its config, and must not fetch, write index.json or change Podfetch's
+    settings alongside the server (at the TV's start they run at the same time)."""
+    global worker_thread
+    with lock:
+        if worker_thread is None:
+            worker_thread = threading.Thread(target=worker, daemon=True)
+            worker_thread.start()
+
 
 
 # The parts after this one, loaded now that all of it is there: the next first, which loads the one after

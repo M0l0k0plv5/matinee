@@ -1,10 +1,14 @@
 """Podcasts from Podfetch: signing in from the settings (with a user name and password, or none), what the backend
 gives the UI, and episodes in the music player with their progress going back to Podfetch, against a fake Podfetch."""
 import json
+import os
+import subprocess
+import sys
+import tempfile
 import unittest
 from pathlib import Path
 
-from helpers import HAVE_FFMPEG, HAVE_MPV, Backend, fake_mpv_dir, temp_dir, wait_for
+from helpers import HAVE_FFMPEG, HAVE_MPV, ROOT, Backend, fake_mpv_dir, temp_dir, wait_for
 from mockjf import MockJellyfin
 from mockpf import EPISODE_SECONDS, PF_API_KEY, PF_PASSWORD, PF_USER, MockPodfetch
 from test_music import make_audio
@@ -307,6 +311,124 @@ class PodcastsOnThisDeviceTest(unittest.TestCase):
 
     def test_invalid_value(self):
         self.assertEqual(self.b.request("/settings", {"podstore": "elsewhere"})[0], 400)
+
+
+# The backend loaded in a process of its own with an empty configuration (as display-mode and set-password load it),
+# its addresses resolved as the probe says: which may be fetched from a feed, where a redirect may lead, what a broken
+# answer becomes, and what is forgotten on signing out.
+GUARD_PROBE = r"""
+import http.client, json, os, socket, sys, threading, urllib.error, urllib.request
+sys.dont_write_bytecode = True
+sys.path.insert(0, sys.argv[1])
+from backend import core, offline, services
+
+out = {"threads": sorted(t.name for t in threading.enumerate() if t is not threading.main_thread())}
+ADDRS = {"cdn.example": ["93.184.216.34"], "tailnet.example": ["100.100.100.100"], "cgnat.example": ["100.64.1.2"],
+         "mapped.example": ["::ffff:10.0.0.1"], "ula.example": ["fd7a:115c:a1e0::1"], "lan.example": ["192.168.1.2"],
+         "mixed.example": ["93.184.216.34", "100.101.102.103"]}
+socket.getaddrinfo = lambda host, *a, **k: [(socket.AF_INET6 if ":" in ip else socket.AF_INET, socket.SOCK_STREAM, 6, "",
+                                             (ip, 0)) for ip in ADDRS.get(host, [])]
+out["public"] = {h: services._pf_public_host(h) for h in ADDRS}
+
+def redirect(own, url, auth=True):
+    req = urllib.request.Request("http://pf.example:8000/x", headers={"Authorization": "Basic secret"} if auth else {})
+    try:
+        nxt = services._SafeCoverRedirect(own).redirect_request(req, None, 302, "Found", {}, url)
+    except urllib.error.HTTPError:
+        return "blocked"
+    return "signed in" if nxt.has_header("Authorization") else "followed"
+
+ADDRS["pf.example"] = ["100.90.1.1"]  # Podfetch itself on the tailnet: its own address must keep working
+pf = services._origin("http://pf.example:8000")
+out["redirects"] = {
+    "own": redirect(pf, "http://pf.example:8000/cover.jpg"),
+    "own, other port": redirect(pf, "http://pf.example:8096/"),
+    "own, to https": redirect(pf, "https://pf.example/cover.jpg"),
+    "own, to cdn": redirect(pf, "https://cdn.example/cover.jpg"),
+    "feed, to podfetch": redirect(None, "http://pf.example:8000/x", auth=False),
+    "feed, to tailnet": redirect(None, "http://tailnet.example/", auth=False),
+    "feed, to cdn": redirect(None, "https://cdn.example/a.mp3", auth=False),
+}
+
+class Broken:
+    def request(self, *a, **k):
+        raise http.client.IncompleteRead(b"half")
+services.podfetch = Broken()
+try:
+    services.pfj("/api/v1/podcasts")
+except services.PfError as e:
+    out["broken"] = str(e)
+
+# a Podfetch away keeps the books from being kept no longer
+core.conf.update(podstore="device", bookstore="device")
+services.audiobookshelf = object()
+def away():
+    raise services.PfError("pf_unreachable")
+looked = []
+offline.keep_pods, offline.keep_books = away, lambda: looked.append("books")
+offline.send_unsent = lambda: None
+offline.look()
+out["books kept"] = looked
+
+# signing out: all kept here gone, the progress not sent yet with it
+f = offline.OFFLINE_DIR / "podcasts" / "p1" / "e1.mp3"
+f.parent.mkdir(parents=True)
+f.write_bytes(b"x")
+offline.load()["pod"]["e1"] = {"file": "podcasts/p1/e1.mp3"}
+offline.heard("pod", "e1", 10, 100, False, False)
+offline.heard("book", "b1", 20, 100, False, False)
+offline.remember("pf", "/podcasts", "application/json", b"[]")
+out["modes"] = sorted({oct(p.stat().st_mode & 0o777) for p in offline.OFFLINE_DIR.rglob("*.json")})
+offline.drop_kept("pod")
+d = json.loads(offline.INDEX.read_text())
+out["after pod"] = [sorted(d["pod"]), sorted(d["pos"]), f.exists(), (offline.ANSWERS / "pf").exists()]
+offline.drop_kept()
+out["after all"] = sorted(json.loads(offline.INDEX.read_text())["pos"])
+print(json.dumps(out))
+"""
+
+
+class GuardsTest(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.out = cls.probe()
+
+    @staticmethod
+    def probe():
+        with tempfile.TemporaryDirectory(prefix="kino-guards-") as tmp:
+            env = dict(XDG_CONFIG_HOME=f"{tmp}/config", XDG_RUNTIME_DIR=tmp, XDG_CACHE_HOME=f"{tmp}/cache",
+                       XDG_DATA_HOME=f"{tmp}/data", KINO_OFFLINE_DIR=f"{tmp}/offline", PATH="/usr/bin:/bin", HOME=tmp)
+            server_dir = str(Path(os.environ.get("KINO_SERVER", str(ROOT / "server.py"))).parent)
+            r = subprocess.run([sys.executable, "-c", GUARD_PROBE, server_dir], env=env, capture_output=True, text=True,
+                               timeout=30)
+        if r.returncode:
+            raise AssertionError(r.stderr[-2000:])
+        return json.loads(r.stdout.strip().splitlines()[-1])
+
+    def test_nothing_started_on_loading(self):
+        self.assertFalse([t for t in self.out["threads"] if "worker" in t or "reporter" in t],
+                         f"display-mode and set-password load the backend too: {self.out['threads']}")
+
+    def test_only_public_addresses_from_a_feed(self):
+        self.assertEqual(self.out["public"], {"cdn.example": True, "tailnet.example": False, "cgnat.example": False,
+                                              "mapped.example": False, "ula.example": False, "lan.example": False,
+                                              "mixed.example": False})
+
+    def test_redirects(self):
+        self.assertEqual(self.out["redirects"], {
+            "own": "signed in", "own, other port": "blocked", "own, to https": "signed in", "own, to cdn": "followed",
+            "feed, to podfetch": "blocked", "feed, to tailnet": "blocked", "feed, to cdn": "followed"})
+
+    def test_broken_answer_is_podfetch_unreachable(self):
+        self.assertEqual(self.out.get("broken"), "pf_unreachable")
+
+    def test_podfetch_away_does_not_stop_the_books(self):
+        self.assertEqual(self.out["books kept"], ["books"])
+
+    def test_kept_files_private_and_forgotten(self):
+        self.assertEqual(self.out["modes"], ["0o600"])
+        self.assertEqual(self.out["after pod"], [[], ["book:b1"], False, False])
+        self.assertEqual(self.out["after all"], [])
 
 
 if __name__ == "__main__":
