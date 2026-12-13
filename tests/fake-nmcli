@@ -23,6 +23,9 @@ def save():
 
 if args[:1] == ["-t"]:
     args = args[1:]
+ask = args[:1] == ["--ask"]  # secrets asked on stdin, as nmcli's agent does (a line each, the end: none)
+if ask:
+    args = args[1:]
 if args[:1] == ["--wait"]:
     args = args[2:]
 if args[:2] == ["-f", "TYPE"] and args[2:] == ["device"]:
@@ -46,7 +49,9 @@ elif args[:3] == ["device", "wifi", "connect"]:
     net = next((n for n in state["networks"] if n["ssid"] == ssid), None)
     if not net:
         sys.exit(f"Error: No network with SSID '{ssid}' found.")
-    given = args[5] if args[4:5] == ["password"] else None
+    if "password" in args[4:]:
+        sys.exit("fake-nmcli: a password in the command line, where every user can read it")
+    given = (sys.stdin.readline().rstrip("\n") or None) if ask else None
     if net.get("password") and given != net["password"]:
         sys.stderr.write("Error: Connection activation failed: Secrets were required, but not provided.\n")
         state.setdefault("known", []).append(ssid)  # NetworkManager keeps the connection made all the same

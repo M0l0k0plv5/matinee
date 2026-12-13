@@ -66,8 +66,8 @@ first download.
 
 - The polkit rule from `install.sh` lets the user Matinee runs as (and only that user) change NetworkManager's settings
   without a password: join, add and forget networks.
-- A Wi-Fi password is handed to `nmcli` on its command line, so other users on the computer could see it in the
-  process list for the second it runs; NetworkManager then keeps it in `/etc/NetworkManager/system-connections`,
+- A Wi-Fi password goes to `nmcli` on its standard input (`--ask`), never on its command line, so other users on the
+  computer cannot see it in the process list; NetworkManager then keeps it in `/etc/NetworkManager/system-connections`,
   readable only by root. Matinee does not write it anywhere.
 - The server discovery only lists what answers on the local network; nothing is used before OK is pressed on it, and
   the sign-in then goes to that address like one typed in.

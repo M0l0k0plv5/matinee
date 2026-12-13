@@ -14,11 +14,12 @@ SSID_MAX = 32  # bytes, as Wi-Fi allows
 WIFI_PSK = re.compile(r"[\x20-\x7e]{8,63}")  # WPA's passphrase: 8 to 63 printable characters
 
 
-def nmcli(*args, timeout=15):
-    """nmcli's answer in its terse form, and whether it went well."""
+def nmcli(*args, timeout=15, answer=None):
+    """nmcli's answer in its terse form, and whether it went well. answer: what it reads when it asks (--ask)."""
     try:
         r = subprocess.run([NMCLI, "-t", *args], capture_output=True, text=True, timeout=timeout,
-                           stdin=subprocess.DEVNULL, env=dict(os.environ, LC_ALL="C"))
+                           **({"input": answer} if answer is not None else {"stdin": subprocess.DEVNULL}),
+                           env=dict(os.environ, LC_ALL="C"))
     except (OSError, subprocess.TimeoutExpired):
         return "", False
     return r.stdout if not r.returncode else r.stderr, not r.returncode
@@ -90,10 +91,11 @@ def wifi_connect(ssid, password=None):
     else:
         if ssid in wifi_known():  # a new password for a network known: the old one goes
             nmcli("connection", "delete", "id", ssid)
-        args = ["--wait", str(WIFI_WAIT), "device", "wifi", "connect", ssid]
-        if password:
-            args += ["password", password]
-        out, ok = nmcli(*args, timeout=WIFI_WAIT + 10)
+        # the password goes in on stdin, to the secret agent of nmcli's own --ask asks NetworkManager's question with:
+        # as "password <it>" it stood in nmcli's command line, which every user of the computer can read
+        # (/proc/<pid>/cmdline) while it joins; asked again (a wrong one), nmcli reads the end and gives up
+        out, ok = nmcli(*(["--ask"] if password else []), "--wait", str(WIFI_WAIT), "device", "wifi", "connect", ssid,
+                        timeout=WIFI_WAIT + 10, answer=password + "\n" if password else None)
     if ok:
         return None
     low = out.lower()
