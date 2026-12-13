@@ -78,7 +78,9 @@ class DeployTest(unittest.TestCase):
             shutil.copy(ROOT / "deploy/nightly-update", script)
             fake.mkdir()
             log = Path(d) / "systemctl.log"
-            (fake / "systemctl").write_text(f'#!/bin/sh\nif [ "$1" = is-failed ]; then [ -e {log}.failed ]; exit $?; fi\necho "$@" >> {log}\n')
+            # a restart whose stop hangs (log.hang there): systemd kills it, the restart's start is cancelled
+            (fake / "systemctl").write_text(f'#!/bin/sh\nif [ "$1" = is-failed ]; then [ -e {log}.failed ]; exit $?; fi\necho "$@" >> {log}\n'
+                                            f'if [ "$1" = restart ] && [ -e {log}.hang ]; then rm {log}.hang; exit 1; fi\n')
             playing = Path(d) / "playing"
             (fake / "pgrep").write_text(f"#!/bin/sh\n[ -e {playing} ]\n")  # mpv runs while this file is there
             (fake / "curl").write_text("#!/bin/sh\nexit 0\n")  # Matinee's backend answers
@@ -108,6 +110,14 @@ class DeployTest(unittest.TestCase):
             self.assertIn("started again", r.stdout)
             self.assertEqual(log.read_text().split("\n")[0], "restart kino", "the night after: the restart owed")
             self.assertEqual(run().stdout.strip(), "Matinee is up to date.", "and only once")
+            # the restart's stop hangs: Matinee started once more, not left black until the next night
+            subprocess.run(["git", "-C", work, "-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "--allow-empty", "-m", "hang"], check=True)
+            subprocess.run(["git", "-C", work, "push", "-q"], check=True)
+            log.unlink()
+            Path(f"{log}.hang").touch()
+            r = run()
+            self.assertEqual(r.returncode, 0, r.stderr)
+            self.assertEqual(log.read_text().split("\n")[:2], ["restart kino", "start kino"])
             # the history rewritten (a personal detail taken out of old commits): a pull would refuse it every night
             subprocess.run(["git", "-C", work, "-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "--amend", "--allow-empty", "-m", "rewritten"], check=True)
             subprocess.run(["git", "-C", work, "push", "-q", "--force"], check=True)
