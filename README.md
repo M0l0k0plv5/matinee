@@ -60,7 +60,7 @@ Raspberry Pi 5 should work (the VMs are arm64 too); whether its graphics chip pl
 As the user Matinee is to run as, with a network (a cable, or Wi-Fi set up with the distribution's installer):
 
 ```sh
-curl -fsSL https://github.com/M0l0k0plv5/matinee-releases/releases/latest/download/get-matinee | sh
+curl -fsSL https://github.com/M0l0k0plv5/matinee/releases/latest/download/get-matinee | sh
 ```
 
 `get-matinee` fetches the newest package, checks its signature and checksum, unpacks it to `~/.kino-versions` (linked as

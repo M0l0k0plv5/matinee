@@ -1,14 +1,14 @@
 #!/bin/sh
 # Publishes the version committed and pushed on main as Matinee's newest package, for the devices installed from
 # packages (backend/release.py, deploy/get-matinee): built from HEAD, its manifest signed with the release key, and all of
-# it put on GitHub as a release of the packages' own repository (needs gh, signed in).
+# it put on GitHub as a release of the Matinee repository itself, tagged on that commit (needs gh, signed in).
 #   deploy/make-release            build and publish
 #   deploy/make-release --dry-run  build only, into a folder it names
 # The key (KINO_RELEASE_KEY, else ~/.ssh/kino-release) is the one whose public half is deploy/release-signers. Keep it
 # safe and backed up: without it no device takes an update any more; whoever has it can give them any.
 set -eu
 DIR="$(cd "$(dirname "$0")/.." && pwd)"
-REPO="${KINO_RELEASE_REPO:-M0l0k0plv5/matinee-releases}"
+REPO="${KINO_RELEASE_REPO:-M0l0k0plv5/matinee}"
 KEY="${KINO_RELEASE_KEY:-$HOME/.ssh/kino-release}"
 DRY=""
 case "${1:-}" in
@@ -34,6 +34,6 @@ ls -l "$out"
 [ -z "$DRY" ] || exit 0
 
 notes="$(git -C "$DIR" log -1 --format=%s HEAD)"
-gh release create "$tag" "$out"/* --repo "$REPO" --title "Matinee $tag" --notes "$notes" --latest
+gh release create "$tag" "$out"/* --repo "$REPO" --target "$commit" --title "Matinee $tag" --notes "$notes" --latest
 echo "Published: devices take it at their next look (the settings, or at night)."
 echo "Install anew: curl -fsSL https://github.com/$REPO/releases/latest/download/get-matinee | sh"

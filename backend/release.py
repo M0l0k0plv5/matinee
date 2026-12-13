@@ -30,7 +30,7 @@ RELEASE_FILE = "RELEASE"
 NAMESPACE = "kino-release"  # what the release key signs, so a signature made for anything else does not count
 SIGNER = "kino"
 MANIFEST_URL = os.environ.get(
-    "KINO_RELEASES", "https://github.com/M0l0k0plv5/matinee-releases/releases/latest/download/manifest.json")
+    "KINO_RELEASES", "https://github.com/M0l0k0plv5/matinee/releases/latest/download/manifest.json")
 SIGNERS = Path(os.environ.get("KINO_RELEASE_SIGNERS", HERE / "deploy" / "release-signers"))
 COMMIT_ID = re.compile(r"[0-9a-f]{40}")
 KEEP = 3  # versions kept on the device: the one in use and those before it, to go back to
