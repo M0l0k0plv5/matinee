@@ -396,21 +396,25 @@ def setup_jellyfin(body):
         raise ValueError("service_missing_user")
     if len(password) > 4096:
         raise ValueError("service_missing_secret")  # Jellyfin allows an empty password
-    before = (core.SERVER, jellyfin, conf.get("username"), state.get("token"), state.get("user_id"))
+    # signed in there before anything changes here: the rest of Matinee (the sync, the live connection, login_loop) goes
+    # on with the server and token there are until then, never with the new server and no token or the old one (a
+    # request of theirs refused at that moment signed this device out, or dropped the new token), and a sign-in that
+    # fails leaves them as they were
+    pool, resp = Pool(url), None
+    try:
+        resp = pool.request("/Users/AuthenticateByName", "POST", json.dumps({"Username": user, "Pw": password}).encode(),
+                            {"Authorization": jf_device_header(state["device_id"], device_name()),
+                             "Content-Type": "application/json"})
+        r = json.loads(resp.body) if resp.status < 400 else {}
+        token, user_id = r["AccessToken"], r["User"]["Id"]
+    except (OSError, ValueError, KeyError, TypeError):
+        raise ValueError("service_rejected" if resp is not None and resp.status == 401 else "service_unreachable") from None
     with login_lock:
-        core.SERVER, jellyfin = url, Pool(url)
+        before = (core.SERVER, jellyfin, conf.get("username"), state.get("token"), state.get("user_id"))
+        core.SERVER, jellyfin = url, pool
         conf["username"] = user
-        state.pop("token", None)
-        try:
-            authenticate(password)
-        except (urllib.error.HTTPError, OSError, ValueError, KeyError) as e:
-            core.SERVER, jellyfin = before[:2]
-            if before[2] is None:  # a fresh install: none, as before
-                conf.pop("username", None)
-            else:
-                conf["username"] = before[2]
-            state.update({k: v for k, v in (("token", before[3]), ("user_id", before[4])) if v})
-            raise ValueError("service_rejected" if getattr(e, "code", None) == 401 else "service_unreachable") from None
+        state.update(token=token, user_id=user_id)
+        save_state()
         with conf_changing() as c:
             c.update(server=url, username=user)
             c.pop("password", None)
@@ -423,6 +427,8 @@ def setup_jellyfin(body):
         if (url, user) != (before[0], before[2]):  # another server or user: nothing of the old one stays
             live_events.server_epoch += 1  # its live connection ends (ws_loop)
             library.badges_cache.clear()
+            from . import age_limit  # loads after this module
+            age_limit.forget_series_ages()  # the series' ratings: the new server's
             with library.similar_lock:
                 library.similar.clear()
             library.similar_wanted.put(None)

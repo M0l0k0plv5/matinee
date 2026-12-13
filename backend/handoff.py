@@ -39,7 +39,10 @@ def handoff_targets():
         did = x.get("DeviceId")
         if x.get("Client") != "Matinee" or not did or did == state["device_id"] or did in seen or not x.get("IsActive"):
             continue
-        if x.get("UserId") and state.get("user_id") and x["UserId"].replace("-", "") != state["user_id"].replace("-", ""):
+        # only this user's: one that names none (or this Matinee not knowing its own) is not taken as such, as
+        # answer_handoff goes by this list
+        mine = str(state.get("user_id") or "").replace("-", "")
+        if not mine or str(x.get("UserId") or "").replace("-", "") != mine:
             continue
         seen.add(did)
         out.append({"id": did, "name": x.get("DeviceName") or did, "session": x.get("Id")})

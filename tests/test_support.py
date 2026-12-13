@@ -1,4 +1,6 @@
 """A report to support (backend/support.py) sent to deploy/support-inbox, and what the inbox takes."""
+import http.client
+import stat
 import subprocess
 import sys
 import tarfile
@@ -86,8 +88,27 @@ class SupportTest(unittest.TestCase):
         self.assertEqual(self.inbox.post("/ABC123", gz), 404, "letters a code never has")
         self.assertEqual(self.inbox.post("/../../x", gz), 404)
         self.assertEqual(self.inbox.post("/ACD347", gz, {"Content-Length": str(30 * 1024 * 1024)}), 413)
+        self.assertEqual(self.inbox.post("/ACD347", b""), 400, "nothing sent: no report, not one too large")
         self.assertEqual(self.inbox.post("/ACD347", gz), 200)
         self.assertEqual(len(list((self.inbox.dir / "in").iterdir())), 1)
+        self.assertEqual(stat.S_IMODE((self.inbox.dir / "in").stat().st_mode), 0o700, "the reports' codes not listed to others")
+
+    def test_only_a_few_read_at_once(self):
+        """Each report is read into memory whole: a few at once, the next refused as busy until one of them ends."""
+        held = []
+        for _ in range(4):
+            c = http.client.HTTPConnection("127.0.0.1", self.inbox.port, timeout=10)
+            c.putrequest("POST", "/report/ACD347")
+            c.putheader("Content-Length", "1000")
+            c.endheaders()
+            c.send(b"\x1f\x8b")  # and the rest not yet
+            held.append(c)
+        time.sleep(0.5)
+        self.assertEqual(self.inbox.post("/ACD347", b"\x1f\x8b" + b"x" * 100), 503)
+        for c in held:
+            c.close()
+        time.sleep(0.5)
+        self.assertEqual(self.inbox.post("/ACD347", b"\x1f\x8b" + b"x" * 100), 200, "taken once they ended")
 
 
 if __name__ == "__main__":

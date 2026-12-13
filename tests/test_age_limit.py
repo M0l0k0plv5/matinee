@@ -2,6 +2,7 @@
 and not played, the limit kept by the simple settings' code."""
 import json
 import sys
+import time
 import unittest
 from pathlib import Path
 
@@ -71,6 +72,17 @@ class AgeLimitTest(unittest.TestCase):
         self.assertEqual(self.backend.request("/play", {"itemId": "e11"})[0], 403)
         self.limit("16")
         self.assertEqual(self.backend.request(f"/jf/Items/e11?userId={self.user}")[0], 200)
+
+    def test_a_series_rated_anew_counts_by_its_new_rating(self):
+        """A series' rating is looked up again after a while: one rated anew on the server is not kept by the old one
+        until Matinee starts again."""
+        b = Backend(self.mock.url, env={"KINO_SERIES_AGE_KEEP": "1"}).start()
+        self.addCleanup(b.stop)
+        b.request("/settings", {"maxage": "12"})
+        self.assertEqual(b.request(f"/jf/Items/e11?userId={self.user}")[0], 403, "the series is rated 16")
+        self.mock.lib.items["s1"]["OfficialRating"] = "FSK-6"
+        time.sleep(1.2)
+        self.assertEqual(b.request(f"/jf/Items/e11?userId={self.user}")[0], 200, "now rated 6")
 
     def test_continue_watching_gets_nothing_above_it_from_this_device(self):
         # m1 stopped early here: Jellyfin keeps no position for it, Matinee adds it to Continue Watching itself

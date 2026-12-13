@@ -78,7 +78,8 @@ def wifi_networks(rescan=False):
 
 
 def wifi_ok_ssid(ssid):
-    return isinstance(ssid, str) and 0 < len(ssid.encode()) <= SSID_MAX and "\n" not in ssid
+    # no NUL: no program can be given it as an argument (subprocess raises ValueError)
+    return isinstance(ssid, str) and 0 < len(ssid.encode()) <= SSID_MAX and "\n" not in ssid and "\x00" not in ssid
 
 
 def wifi_connect(ssid, password=None):

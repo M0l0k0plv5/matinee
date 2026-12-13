@@ -18,7 +18,9 @@ CODE = re.compile(r"/([ACDEFGHJKLMNPQRTUVWXY3479]{6})")
 MAX = 20 * 1024 * 1024
 PER_HOUR = 10  # reports from one address in an hour: more is not someone asking for help
 MAX_TRACKED = 4096
+AT_ONCE = 4  # reports read at once, each into memory whole (up to MAX): one more is refused as busy, to send again
 seen, seen_lock = {}, threading.Lock()
+reading = threading.BoundedSemaphore(AT_ONCE)
 
 
 def clean_log(value, limit=80):
@@ -51,8 +53,18 @@ class Inbox(BaseHTTPRequestHandler):
         if not raw_len.isdigit():
             return self.answer(400, "bad length")
         size = int(raw_len)
-        if not 0 < size <= MAX:
+        if not size:
+            return self.answer(400, "not a report")
+        if size > MAX:
             return self.answer(413, "too large")
+        if not reading.acquire(blocking=False):  # before it counts for its address: sent again, it is not too many
+            return self.answer(503, "busy")
+        try:
+            self.take(m.group(1), size)
+        finally:
+            reading.release()
+
+    def take(self, code, size):
         # behind a trusted reverse proxy: the rightmost X-Forwarded-For entry is the peer the proxy saw
         xff = self.headers.get("X-Forwarded-For") or ""
         who = (xff.rsplit(",", 1)[-1].strip() if xff else "") or self.client_address[0]
@@ -73,14 +85,14 @@ class Inbox(BaseHTTPRequestHandler):
         data = self.rfile.read(size)
         if len(data) != size or data[:2] != b"\x1f\x8b":
             return self.answer(400, "not a report")
-        out = self.folder / f"{datetime.now():%Y%m%d-%H%M%S}-{m.group(1)}.tar.gz"
+        out = self.folder / f"{datetime.now():%Y%m%d-%H%M%S}-{code}.tar.gz"
         try:
             fd = os.open(out, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
         except FileExistsError:
             return self.answer(409, "already there")
         with os.fdopen(fd, "wb") as f:
             f.write(data)
-        print(f"Report {m.group(1)[:3]}-{m.group(1)[3:]} from {clean_log(who)} ({clean_log(self.headers.get('X-Kino-Version', '?'), 40)}): {out}", flush=True)
+        print(f"Report {code[:3]}-{code[3:]} from {clean_log(who)} ({clean_log(self.headers.get('X-Kino-Version', '?'), 40)}): {out}", flush=True)
         self.answer(200, "ok")
 
 
@@ -90,7 +102,7 @@ def main():
     ap.add_argument("--port", type=int, default=8780)
     ap.add_argument("--bind", default="127.0.0.1", help="127.0.0.1: only the reverse proxy on this computer reaches it")
     a = ap.parse_args()
-    a.dir.mkdir(parents=True, exist_ok=True)
+    a.dir.mkdir(mode=0o700, parents=True, exist_ok=True)  # its reports' names (their codes) for this user only too
     Inbox.folder = a.dir
     httpd = ThreadingHTTPServer((a.bind, a.port), Inbox)
     httpd.daemon_threads = True

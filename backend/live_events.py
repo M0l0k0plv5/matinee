@@ -18,6 +18,7 @@ from .core import RETRY_MAX, state, t, TICKS
 from .jellyfin_api import auth_header, jf, log_net, ready
 from .handoff import (answer_handoff, HANDOFF_ACK_HEADER, HANDOFF_ACK_WAIT, handoff_acks, handoff_acks_lock,
     HANDOFF_HEADER, handoff_plan, HANDOFF_SKEW)
+from . import age_limit
 from .library import badges_cache, similar_wanted
 
 
@@ -393,6 +394,7 @@ def ws_loop():
                 if kind == "LibraryChanged":
                     similar_wanted.put(None)  # new titles get their similar ones
                     badges_cache.clear()  # an episode added or gone: counted again
+                    age_limit.forget_series_ages()  # a series rated anew counts by its new rating
         except Exception as e:
             log_net(f"Live connection to Jellyfin lost: {e}", e)
         finally:

@@ -110,7 +110,10 @@ def ui_watchdog():
         pass
     while True:
         time.sleep(min(10, UI_ALIVE_TIMEOUT / 4, first / 4))
-        if player.playing or music.active:  # nobody needs the UI now, and a restart would stop what plays
+        if player.playing or music.active:  # nobody needs the UI now, and a restart would stop what plays; its time
+            # to answer counts from the end of it, as from the TV switched on: Chromium, hidden behind mpv for a whole
+            # film, may have held its page's /alive back meanwhile, which comes again once the page is in front
+            started = dark = time.monotonic()
             continue
         now = time.monotonic()
         # kino --session starts Chromium once the TV is on, and again once it is back after Chromium fell over with

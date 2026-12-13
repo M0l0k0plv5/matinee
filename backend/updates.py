@@ -368,10 +368,21 @@ def restart_kino():
         # what plays ends first: the backend after it would neither see nor stop it (music, an audiobook)
         system.end_players(wait=3)
         if not UPDATES:  # a Mac: the backend starts again in its place (same process, so Matinee.app keeps it);
-            os.execv(sys.executable, [sys.executable, *sys.argv])  # the page reloads once it answers
+            argv = restart_argv()
+            os.execv(argv[0], argv)  # the page reloads once it answers
         end_chromium()
         os._exit(0)
     threading.Thread(target=again, daemon=True).start()
+
+
+def restart_argv():
+    """What starts the backend again in its place: the same python3 server.py it was started with."""
+    argv = [sys.executable, *sys.argv]
+    # a package's: the server.py of the version the link points to now. The one running is the version before an
+    # update's (kino starts it by the link's target, ~/.kino-versions/<commit>/server.py), which it would start again
+    if RELEASE and len(argv) > 1 and Path(argv[1]).name == "server.py":
+        argv[1] = str(release.link_of(REPO).resolve() / "server.py")
+    return argv
 
 
 # "autoupdate": the TV computer at night, when nothing plays and nobody pressed a key for half an hour (off unless

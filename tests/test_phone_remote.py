@@ -2,6 +2,7 @@
 import hashlib
 import http.client
 import json
+import re
 import sys
 import unittest
 import urllib.parse
@@ -71,6 +72,17 @@ class PhoneRemoteTest(unittest.TestCase):
             status, ctype, page = self.get(p["url"])
             self.assertEqual((status, ctype), (200, "text/html; charset=utf-8"))
             self.assertEqual(page, (ROOT / "remote" / "index.html").read_bytes())
+            # both policies apply (the header's and the page's own): what the page allows for pictures and requests
+            # (a Jellyfin on the local network over http://) the header allows too
+            c = http.client.HTTPConnection("127.0.0.1", int(urllib.parse.urlsplit(p["url"]).port), timeout=10)
+            c.request("GET", "/")
+            r = c.getresponse()
+            r.read()
+            policy = lambda text: {d.split()[0]: set(d.split()[1:]) for d in text.split(";") if d.strip()}
+            header = policy(r.getheader("Content-Security-Policy"))
+            meta = policy(re.search(r'http-equiv="Content-Security-Policy" content="([^"]*)"', page.decode()).group(1))
+            for d in ("img-src", "connect-src"):
+                self.assertLessEqual(meta[d], header[d], d)
             self.assertEqual(self.get(p["url"] + "app.js")[0], 200)
             self.assertEqual(json.loads(self.get(p["url"] + "config.json")[2]), {"server": self.mock.url}, "Jellyfin's address prefilled")
             for other in ("settings", "README.md", "../backend/core.py", "%2e%2e/server.py", "transfer/give", "jf/Users"):

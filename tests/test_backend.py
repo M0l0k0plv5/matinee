@@ -351,6 +351,43 @@ class StartupTest(unittest.TestCase):
             first.stop()
             other.stop()
 
+    def test_a_sign_in_to_another_server_under_way_leaves_this_one_working(self):
+        """Signing in to another server from the settings takes a moment: meanwhile Matinee goes on with the server and
+        token it has (it went to the new server without a token), and a refused sign-in leaves both as they were."""
+        import http.server
+        asked = []
+        class Slow(http.server.BaseHTTPRequestHandler):
+            def log_message(self, *_):
+                pass
+            def do_POST(self):
+                asked.append(self.path)
+                time.sleep(2)
+                self.send_response(401)
+                self.send_header("Content-Length", "0")
+                self.end_headers()
+            do_GET = do_POST
+        slow = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Slow)
+        threading.Thread(target=slow.serve_forever, daemon=True).start()
+        mock = MockJellyfin().start()
+        b = Backend(mock.url).start()
+        try:
+            out = {}
+            setup = threading.Thread(target=lambda: out.update(r=b.request("/jellyfin/setup", {
+                "server": f"http://127.0.0.1:{slow.server_port}", "username": USERNAME, "password": "wrong"})))
+            setup.start()
+            time.sleep(0.7)
+            self.assertEqual(b.request("/jf/UserViews?userId=u1")[0], 200, "still the first server, signed in")
+            setup.join(10)
+            self.assertEqual(out["r"], (400, {"error": "service_rejected"}))
+            self.assertEqual(asked, ["/Users/AuthenticateByName"], "nothing else went to the other server")
+            self.assertEqual(b.request("/session")[1]["server"], mock.url)
+            self.assertEqual(b.request("/jf/UserViews?userId=u1")[0], 200)
+        finally:
+            b.stop()
+            mock.stop()
+            slow.shutdown()
+            slow.server_close()
+
     def test_no_network_at_all(self):
         """A server whose name does not resolve, and no other name either: the sign-in says the network is missing."""
         b = Backend("http://jellyfin.invalid:8096", env={"KINO_NET_CHECK_HOST": "nothing.invalid"}).start(wait_ready=False)

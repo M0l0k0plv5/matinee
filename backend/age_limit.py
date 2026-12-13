@@ -2,8 +2,10 @@
 Jellyfin (lists, search, similar titles, Up Next, an item's own page) and are not played. Of the device, kept with the
 simple settings' code: while those are on it cannot be changed. Works with any Jellyfin account, no administrator's
 rights needed; a title without a rating stays, as with Jellyfin's own limit unless told to block those."""
+import os
 import re
 import threading
+import time
 
 from .core import conf, state
 from .jellyfin_api import jf
@@ -17,7 +19,10 @@ RATING_AGES = {"G": 0, "PG": 10, "PG-13": 13, "R": 17, "NC-17": 18, "TV-Y": 0, "
 NOT_RATED = {"NR", "UR", "UNRATED", "NOT RATED", "NOTRATED", "", "?"}
 RATED_TYPES = {"Movie", "Series", "Season", "Episode", "Trailer", "MusicVideo", "Video"}
 AGE_IN = re.compile(r"(?:^|[^0-9])(\d{1,2})\+?[A-Z]?$")
-series_ages = {}  # a series' age by its Id, for its seasons and episodes without a rating of their own
+series_ages = {}  # a series' (age, when looked up) by its Id, for its seasons and episodes without a rating of their own
+# looked up again after so long: a series rated (or rated anew) on the server meanwhile counts by that, not by what it
+# was until Matinee starts again
+SERIES_AGE_KEEP = float(os.environ.get("KINO_SERIES_AGE_KEEP", "600"))
 series_lock = threading.Lock()
 
 
@@ -43,14 +48,15 @@ def rating_age(rating):
 
 def series_age(series_id):
     with series_lock:
-        if series_id in series_ages:
-            return series_ages[series_id]
+        kept = series_ages.get(series_id)
+        if kept and time.monotonic() - kept[1] < SERIES_AGE_KEEP:
+            return kept[0]
     try:
         age = rating_age(jf(f"/Items/{series_id}?userId={state['user_id']}").get("OfficialRating"))
     except Exception:
         return None  # not known now: asked again the next time
     with series_lock:
-        series_ages[series_id] = age
+        series_ages[series_id] = (age, time.monotonic())
     return age
 
 

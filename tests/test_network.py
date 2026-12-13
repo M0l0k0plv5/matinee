@@ -91,6 +91,8 @@ class WifiTest(unittest.TestCase):
         self.assertEqual(code, 200)
         self.assertEqual(self.state()["known"], [])
         self.assertEqual(self.backend.request("/wifi/forget", {"ssid": "x" * 40})[0], 400, "no such name")
+        for path in ("/wifi/forget", "/wifi/connect"):  # nmcli cannot be given it: refused, not failed on
+            self.assertEqual(self.backend.request(path, {"ssid": "Ho\x00me"})[0], 400, path)
 
     def test_none_without_networkmanager(self):
         b = Backend(self.mock.url, env={"KINO_NMCLI": str(self.tmp / "none")}).start()

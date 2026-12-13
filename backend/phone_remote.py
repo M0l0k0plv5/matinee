@@ -59,9 +59,12 @@ class PhoneHandler(BaseHTTPRequestHandler):
         self.send_header("X-Content-Type-Options", "nosniff")
         self.send_header("Referrer-Policy", "no-referrer")
         self.send_header("X-Frame-Options", "DENY")
+        # img-src with http: as the page's own (remote/index.html): both apply, and the posters of a Jellyfin on the
+        # local network (http://) were refused by this one
         self.send_header("Content-Security-Policy",
-                         "default-src 'self'; script-src 'self'; style-src 'unsafe-inline'; img-src 'self' data: https:; "
-                         "connect-src 'self' http: https:; base-uri 'none'; form-action 'none'; frame-ancestors 'none'")
+                         "default-src 'self'; script-src 'self'; style-src 'unsafe-inline'; "
+                         "img-src 'self' data: http: https:; connect-src 'self' http: https:; base-uri 'none'; "
+                         "form-action 'none'; frame-ancestors 'none'")
         self.end_headers()
         if body:
             self.wfile.write(data)
