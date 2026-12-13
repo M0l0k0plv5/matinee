@@ -50,12 +50,16 @@ function followPlayback() {
   if (polling) return;
   curtain.classList.add("on");
   polling = true;
-  let seen = false, timer = null;
+  let seen = false, timer = null, missed = 0;
   const started = Date.now();
   const tick = async () => {
     clearTimeout(timer);
-    const s = await fetch("/status").then((r) => r.json()).catch(() => ({}));
+    const got = await fetch("/status").then((r) => (r.ok ? r.json() : null)).catch(() => null);
     if (!polling) return; // the focus came back and another look has ended it already
+    // one look that went wrong (the backend busy for a moment) is no end of the film: only a few in a row
+    if (!got && ++missed < 3) { timer = setTimeout(tick, 700); return; }
+    if (got) missed = 0;
+    const s = got ?? {};
     if (s.playing) seen = true;
     if ((seen && !s.playing) || (!seen && Date.now() - started > 15000)) {
       polling = false;

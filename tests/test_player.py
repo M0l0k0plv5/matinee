@@ -787,6 +787,15 @@ class PlayerRealtimeTest(PlayerBase):
         self.assertEqual(self.panel(), "")
         self.assertTrue(self.status()["playing"])
 
+    def test_chapters_key_with_only_one_chapter(self):
+        """The chapters key on a file of one chapter (no tab of its own): the panel on Info, on its tabs, as Menu opens it."""
+        self.play("e21", resume=False)
+        self.backend.mpv("set_property", "chapter-list", [{"title": "Only", "time": 0}])
+        self.key("c")
+        self.assertEqual(self.panel(), "info")
+        self.key("ENTER")  # Info has no list: OK on its tabs closes it
+        self.assertEqual(self.panel(), "", "not stuck on a row Info does not have")
+
     def test_subtitles_found_while_watching(self):
         """The subtitles tab's last row: subtitles from the internet, the language set first; OK downloads and picks."""
         self.play("m2", resume=False)

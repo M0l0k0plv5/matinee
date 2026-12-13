@@ -203,8 +203,13 @@ Object.assign(views, {
 
   // A book: cover, who wrote and reads it, carry on or from the start, heard or not, then its chapters
   async book({ id }) {
-    const li = await abs(`/api/items/${encodeURIComponent(id)}?expanded=1&include=progress`);
-    const m = li.media ?? {}, md = m.metadata ?? {}, p = li.userMediaProgress;
+    const [li] = await Promise.all([abs(`/api/items/${encodeURIComponent(id)}?expanded=1&include=progress`), loadBookProgress()]);
+    const m = li.media ?? {}, md = m.metadata ?? {};
+    // without the server the book's answer is the one kept from before; where it was heard to since (here) is in the
+    // books' progress (backend/offline.py): that one, when it is newer
+    const kept = bookProgress.get(li.id);
+    const p = kept && kept.at * 1000 > (li.userMediaProgress?.lastUpdate ?? 0)
+      ? { currentTime: (kept.progress ?? 0) * (m.duration ?? 0), isFinished: !!kept.finished } : li.userMediaProgress;
     const chapters = m.chapters ?? [];
     pageBook = { id: li.id, chapters };
     const begun = p && !p.isFinished && p.currentTime > 0;

@@ -578,7 +578,7 @@ const views = {
           data-start="${from}" data-end="${to}" style="left:${px(from)};width:calc(${px(to)} - ${px(from)} - 0.3rem)">
           <b>${esc(x.title)}</b><small>${x.live ? "" : `${timeOfDay(new Date(x.start * 1000))}${x.sub ? ` · ${esc(x.sub)}` : ""}`}</small></div>`;
       }).join("");
-      const name = c.logo ? `<img src="/tv/image?u=${encodeURIComponent(c.logo)}" decoding="async" alt="${esc(c.name)}">` : `<span>${esc(c.name)}</span>`;
+      const name = `<span>${esc(c.name)}</span>`; // one's own channels have no logo
       return `<div class="epg-row"><div class="epg-ch">${name}</div><div class="epg-line"><div class="epg-times">${cells}</div></div></div>`;
     }).join("");
     view.innerHTML = `<div class="epg" style="--epg-x:0px;--now-x:${px(g.now)}">${kicker(t("ownChannels"))}<h1>${t("tvGuide")}</h1>

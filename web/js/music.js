@@ -740,8 +740,10 @@ function showMusic(fresh = false) {
     for (const k of ["np-star", "np-lyrics", "np-prev", "np-next", "np-handoff"]) np.querySelector(`[data-k="${k}"]`).hidden = !!(song.radio || song.book);
     for (const k of ["np-back", "np-fwd", "np-speed"]) np.querySelector(`[data-k="${k}"]`).hidden = !song.book;
     if ((song.radio || song.book) && lyricsOn) showLyrics(false);
-    np.querySelector(".np-up").hidden = np.querySelector(".np-queue").hidden = !!song.radio;
-    np.querySelector(".np-up").textContent = t(song.book ? "chapters" : "upNextMusic");
+    // the lyrics open stay open for the next song, in the queue's place
+    np.querySelector(".np-up").hidden = !!song.radio;
+    np.querySelector(".np-queue").hidden = !!song.radio || lyricsOn;
+    np.querySelector(".np-up").textContent = t(lyricsOn ? "lyrics" : song.book ? "chapters" : "upNextMusic");
     star.innerHTML = song.starred ? ICON_STAR : ICON_STAR_OPEN;
     star.classList.toggle("on", !!song.starred);
     star.setAttribute("aria-label", t(song.starred ? "unfavorite" : "favorite"));

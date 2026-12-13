@@ -99,7 +99,7 @@ async function api(path, { method = "GET", body, server = account?.server } = {}
 }
 function serverAddress(raw) {
   let s = raw.trim().replace(/\/+$/, "");
-  if (s && !/^https?:\/\//i.test(s)) s = `https://${s}`;
+  if (s && !/^[a-z][a-z\d+.-]*:\/\//i.test(s)) s = `https://${s}`; // another scheme (ftp://) is no server: refused below
   if (!s) return "";
   try {
     const u = new URL(s);
@@ -157,6 +157,8 @@ function toast(text) {
 $("loginForm").addEventListener("submit", async (e) => {
   e.preventDefault();
   const server = serverAddress($("server").value);
+  // nothing that is a web address (ftp://…, a typo): never sent anywhere, not even to where this page comes from
+  if (!server) return void ($("loginError").textContent = t("noServer"));
   $("server").value = server;
   $("loginError").textContent = "";
   $("loginButton").disabled = true;
@@ -196,9 +198,11 @@ function nowLine(s) {
   return item.SeriesName ? `${item.SeriesName} · ${item.Name}` : item.Name;
 }
 async function listDevices() {
-  const list = $("deviceList");
+  const list = $("deviceList"), gen = pollGen;
   try {
     const found = await kinos();
+    // the page left meanwhile (a Matinee chosen): the remote's own looks go on, this one does not stop them
+    if (gen !== pollGen) return;
     list.replaceChildren(...found.map((s) => {
       const row = document.createElement("button");
       row.className = "row";
@@ -229,6 +233,7 @@ async function listDevices() {
     $("noDevices").hidden = found.length > 0;
     emptyText("noDevices", "noDevicesHint");
   } catch (err) {
+    if (gen !== pollGen) return;
     if (err instanceof SignedOut) return signedOut(t("signedOut"));
     list.hidden = true;
     $("noDevices").hidden = false;
@@ -315,8 +320,8 @@ function showSession() {
   }
   // the audio and subtitles of the file itself (a stream Jellyfin converts has others): asked once per item
   const direct = session.PlayState?.PlayMethod === "DirectPlay";
-  $("tracks").hidden = !direct;
   if (direct && streams.item !== item.Id) loadStreams(item.Id);
+  $("tracks").hidden = !direct || streams.item !== item.Id || (!streams.subs.length && streams.audio.length < 2); // none to choose: no row
 }
 function seekShown(pos, total) {
   $("seek").style.setProperty("--p", `${total ? (100 * pos) / total : 0}%`);
@@ -330,7 +335,10 @@ async function loadStreams(id) {
     const all = item?.MediaSources?.[0]?.MediaStreams || item?.MediaStreams || [];
     mine.audio = all.filter((s) => s.Type === "Audio");
     mine.subs = all.filter((s) => s.Type === "Subtitle");
-  } catch {}
+  } catch {
+    if (streams === mine) mine.item = null; // asked again at the next look, not left without them for the whole film
+    return;
+  }
   if (streams !== mine) return; // the next one plays already: its own are asked for
   $("subsButton").hidden = !streams.subs.length;
   $("audioButton").hidden = streams.audio.length < 2;

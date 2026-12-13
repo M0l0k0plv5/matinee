@@ -38,10 +38,8 @@ async function stageArt(url, wall, shape = "square", own = false) {
     // behind the tiles and rows: theirs first (a browser keeps six connections to Matinee's backend)
     const imgs = wall.map((src) => Object.assign(new Image(), { src, decoding: "async", fetchPriority: "low" }));
     // shown once most covers are there (or after a moment), so it does not come up piece by piece
-    // (public TV's pictures, fetched from the broadcasters' pages, take longer: waited for longer)
-    const slow = wall.some((u) => u.startsWith("/tv/picture"));
     const decoded = Promise.allSettled(imgs.map((i) => i.decode()));
-    await Promise.race([decoded, new Promise((r) => setTimeout(r, slow ? 6000 : 1500))]);
+    await Promise.race([decoded, new Promise((r) => setTimeout(r, 1500))]);
     if (box.dataset.url !== key || !box.isConnected) return;
     if (!imgs.some((i) => i.complete && i.naturalWidth)) return stageAgain(box, key, () => stageArt(url, wall, shape, own)); // none came
     pic = wallCanvas(imgs, shape, box);

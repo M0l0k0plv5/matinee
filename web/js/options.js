@@ -91,7 +91,9 @@ function openOptions(el) {
   // while music plays: a song, an album or a playlist after the playing song, or at the end of the queue
   const queueable = el?.dataset.action === "mtrack" ? { ...pageSongs[Number(el.dataset.i)], kind: "song" }
     : it && ["song", "album", "playlist"].includes(it.kind) ? it : null;
-  if (queueable && musicState.active && !musicState.queue?.[musicState.index]?.radio) {
+  // songs only after songs: not into a station, nor among a book's chapters or after a podcast's episode
+  const now = musicState.active ? musicState.queue?.[musicState.index] : null;
+  if (queueable && now && !now.radio && !now.book && now.podcast == null) {
     items.push({ label: t("playNext"), run: () => musicQueue(queueable, true) });
     items.push({ label: t("addToQueue"), run: () => musicQueue(queueable, false) });
   }

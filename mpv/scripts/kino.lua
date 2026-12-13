@@ -550,8 +550,9 @@ local function panel_open(id, into_list)
     hide_bar()
     panel_shown = true
     P.tab, P.row, P.top = 1, 0, 1
-    for i, t in ipairs(panel_tabs()) do if t.id == id then P.tab = i end end
-    if into_list then
+    local found = false -- a tab it does not have now (the chapters of a file with only one): on Info, on its tabs
+    for i, t in ipairs(panel_tabs()) do if t.id == id then P.tab, found = i, true end end
+    if into_list and found then
         for i, r in ipairs(panel_rows(id)) do if r.on or i == 1 and P.row == 0 then P.row = i end end
     end
     for key, what in pairs(PANEL_KEYS) do

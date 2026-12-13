@@ -109,7 +109,11 @@ function goHome() {
     return render(menu, menu.focusKey);
   }
   stack = [menu];
-  render(start.name === "home" ? { name: "home" } : { name: start.name, args: {} });
+  // a part's start anew (a search typed there emptied); a page opened straight from the main menu (a title of its
+  // shelf: a film, an album, a book) keeps what it shows, its id
+  const args = { ...start.args };
+  if ("q" in args) args.q = "";
+  render(start.name === "home" ? { name: "home" } : { name: start.name, args });
 }
 
 // Play key: play or resume movies and episodes directly, without the detail page
@@ -121,12 +125,15 @@ function quickPlay(el) {
 }
 
 // Apply changes from the server live (e.g. watched further in another app),
-// but not during playback and not while someone is navigating.
+// but not during playback and not while someone is navigating. Only the pages that show Jellyfin's titles: built
+// again, the others would lose what is under way there (a transfer's code, a library check, letters typed, a PIN).
+const LIVE_VIEWS = new Set(["home", "item", "person", "library"]);
 let liveTimer;
 function liveRefresh() {
   clearTimeout(liveTimer);
-  const busy = 3000 - (Date.now() - lastKey);
-  if (polling || !USER || current.name === "menu" || ["ownchannels", "guide"].includes(current.name) || MUSIC_VIEWS.has(current.name) || BOOK_VIEWS.has(current.name) || POD_VIEWS.has(current.name)) return;
+  if (polling || !USER || !LIVE_VIEWS.has(current.name)) return;
+  // the options or the reader open over the page: they belong to its tiles, so it waits until they are closed
+  const busy = Math.max(3000 - (Date.now() - lastKey), options.hidden && reader.hidden ? 0 : 1000);
   if (busy > 0) { liveTimer = setTimeout(liveRefresh, busy); return; }
   refresh();
 }

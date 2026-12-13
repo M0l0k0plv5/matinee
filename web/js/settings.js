@@ -308,7 +308,8 @@ Object.assign(views, {
     const s = (await getJson("/settings")) ?? {};
     const row = (k, value) => `<div class="srow f" tabindex="-1" data-k="legal-${k}" data-hint="${esc(t(`legal_${k}Hint`))}"><span class="sname">${esc(t(`legal_${k}`))}</span><span class="sval">${esc(value)}</span></div>`;
     const onOff = (on) => t(on ? "on" : "off");
-    const lic = [["kino", "FSL-1.1-MIT"], ["font", "SIL OFL 1.1"], ["jellyfin", "CC BY-SA 4.0"], ["system", t("legalTheirOwn")]];
+    const lic = [["kino", "FSL-1.1-MIT"], ["font", "SIL OFL 1.1"], ["jellyfin", "CC BY-SA 4.0"], ["icons", "Apache 2.0"], ["svclogos", t("legalTrademarks")],
+      ["system", t("legalTheirOwn")]];
     const net = [["servers", t("legalYours")], ["updates", s.updates ? t(s.updatecheck === "manual" ? "updateLookManual" : "updateLookAuto") : t("off")], ["weather", onOff(!!s.weather)], ["libcheck", "TMDB"], ["radio", t("legalStations")], ["time", "ptb.de"],
       ["netcheck", "example.com"], ["discover", t("legalLocal")], ["tailscale", onOff(s.tailscale?.state === "Running")],
       ...(s.support ? [["support", t("legalOnRequest")]] : []), ["nothing", ""]];

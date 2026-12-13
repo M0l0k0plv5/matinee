@@ -473,6 +473,58 @@ class UiTest(UiBase):
         self.assertEqual(self.b.js("stack.length"), 0)
         self.b.wait_js("document.activeElement?.dataset.k === 'menu-jellyfin'", msg="on the part used last")
 
+    def test_home_key_on_a_title_opened_from_the_main_menu(self):
+        self.b.js("mainMenu()")
+        self.b.wait_js("current.name === 'menu'")
+        self.b.js("navigate('item', {id: 'm1', type: 'Movie'})")  # as a tile of the main menu's shelf opens it
+        self.b.wait_js("current.name === 'item' && $('.actions .btn')", msg="the film")
+        self.b.js("navigate('item', {id: 'm2', type: 'Movie'})")
+        self.b.wait_js("current.args.id === 'm2' && $('.actions .btn')", msg="a second film")
+        self.b.key("Home")
+        self.b.wait_js("current.name === 'item' && current.args.id === 'm1' && $('.actions .btn')", msg="back on the first, with its id")
+        self.assertFalse(self.b.js("!!$('.failed')"), "no page that could not be loaded")
+        self.assertEqual(self.b.js("stack.map(e => e.name)"), ["menu"])
+
+    def test_live_changes_rebuild_only_the_pages_of_titles(self):
+        self.b.js("window.rebuilt = 0; window.realRender = render; render = (...a) => { window.rebuilt++; return realRender(...a); }")
+        self.b.js("navigate('settings', {part: 'general'})")
+        self.b.wait_js("current.name === 'settings' && $('.srow')", msg="the settings")
+        self.b.js("rebuilt = 0; lastKey = 0; liveRefresh()")
+        time.sleep(0.3)
+        self.assertEqual(self.b.js("rebuilt"), 0, "a page of settings is not built again under one's hands")
+        self.b.js("back()")
+        self.b.wait_js("current.name === 'home' && $('.home .card')", msg="the start")
+        self.b.js("rebuilt = 0; options.hidden = false; lastKey = 0; liveRefresh()")
+        time.sleep(0.5)
+        self.assertEqual(self.b.js("rebuilt"), 0, "not under the options open")
+        self.b.js("options.hidden = true")
+        self.b.wait_js("rebuilt > 0", timeout=3, msg="built again once they are closed")
+
+    def test_a_page_left_while_it_loads_starts_nothing(self):
+        self.b.js("""window.asked = []; const f = window.fetch;
+            window.fetch = (u, o) => { asked.push(String(u)); return String(u).endsWith('/transfer/wait')
+              ? new Promise((r) => setTimeout(() => r(new Response(JSON.stringify({ code: '123456', name: 'TV', seconds: 300 }))), 600))
+              : String(u).endsWith('/transfer/cancel') ? Promise.resolve(new Response('{}')) : f(u, o); }""")
+        self.b.js("navigate('settings', {part: 'general'})")
+        self.b.wait_js("current.name === 'settings' && $('.srow')", msg="the settings")
+        self.b.js("navigate('transferin')")
+        self.b.js("back()")  # before the code has come
+        time.sleep(2)
+        self.assertEqual(self.view(), "settings")
+        self.assertFalse(self.b.js("!!$('.transfer-code')"), "the code not put over the settings")
+        self.assertFalse(self.b.js("asked.some((u) => u.endsWith('/transfer/state'))"), "no waiting for an account")
+        self.assertTrue(self.b.js("asked.some((u) => u.endsWith('/transfer/cancel'))"), "the code given up again")
+
+    def test_one_look_gone_wrong_is_no_end_of_the_film(self):
+        self.b.js("""window.looks = ['play', 'fail', 'play', 'play', 'stop']; const f = window.fetch;
+            window.fetch = (u, o) => { if (!String(u).endsWith('/status')) return f(u, o);
+              const k = looks.length > 1 ? looks.shift() : looks[0];
+              return k === 'fail' ? Promise.reject(new TypeError('failed')) : Promise.resolve(new Response(JSON.stringify({ playing: k === 'play' }))); };
+            followPlayback()""")
+        time.sleep(1.1)  # past the look that went wrong
+        self.assertTrue(self.b.js("$('#curtain').classList.contains('on') && polling"), "still playing: the page stays in the black")
+        self.b.wait_js("!$('#curtain').classList.contains('on') && !polling", timeout=5, msg="out of it once it has ended")
+
     def test_resume_button_with_time(self):
         self.go_to_row("resume")
         self.b.key("Enter")  # movie 1 from "Continue Watching"
@@ -3012,6 +3064,16 @@ class UiBooksTest(UiBase):
         wait_for(lambda: self.abs.progress["bk10"].get("currentTime") == 0, msg="from the start again")
         self.b.wait_js("$('#toast').textContent === 'Marked as not heard'", msg="said so")
 
+    def test_a_book_heard_here_without_the_server(self):
+        # Audiobookshelf away: its answer about the book is the one kept from before; where the book was heard to since
+        # (here, to its end) is in the books' progress, newer
+        self.b.js("""const f = window.fetch, now = Date.now() / 1000;
+            window.fetch = (u, o) => String(u).endsWith('/abs/progress')
+              ? Promise.resolve(new Response(JSON.stringify({ bk10: { progress: 1, finished: true, at: now } }))) : f(u, o)""")
+        self.b.js("navigate('book', {id: 'bk10'})")
+        self.b.wait_js("current.name === 'book' && $('.music-detail .actions .btn')", msg="the book")
+        self.assertEqual(self.texts(".music-detail .actions .btn"), ["Play", "Mark as Not Heard"], "heard, as it was here")
+
     def test_a_begun_book_marked_as_not_heard(self):
         self.b.js("navigate('book', {id: 'bk10'})")
         self.b.wait_js("current.name === 'book' && $('[data-k=bunheard]')", msg="the begun book")
@@ -3205,6 +3267,17 @@ class UiMusicTest(UiBase):
         self.b.wait_js("$('#toast').textContent === 'Plays next: Song 7'", msg="says so")
         self.b.wait_js("musicState.queue?.map((x) => x.title).join() === 'Song 1,Song 7,Song 2,Song 3'", msg="in the queue after the playing song")
         self.assertEqual(self.view(), "album", "the page stays")
+        # a book playing (a podcast's episode alike): a song is no chapter of it, it is not offered for its queue
+        self.backend.request("/music/control", {"cmd": "stop"})
+        self.b.js("musicPoll()")
+        self.b.wait_js("!musicState.active", msg="the songs stopped")
+        self.b.js("musicPoll = () => {}; musicState = {active: true, index: 0, queue: [{id: 'bk10', title: 'A Book', book: 'bk10'}]}")
+        self.b.js("focusEl(document.querySelector('[data-action=mtrack]'))")
+        self.b.key("Enter", hold_ms=900)
+        self.b.wait_js("!$('#options').hidden", msg="options open")
+        self.assertNotIn("Play Next", self.texts("#options .opt"))
+        self.assertNotIn("Add to Queue", self.texts("#options .opt"))
+        self.b.key("Escape")
 
     def test_to_the_artist_and_the_album_from_the_options(self):
         """As from a podcast's episode to its show: a song to its artist or its album, from a page or the music's bar."""
@@ -3461,6 +3534,12 @@ class UiMusicTest(UiBase):
         self.b.js("focusEl($('[data-k=np-lyrics]'))")
         self.b.key("Enter")
         self.b.wait_js("!$('.np-queue').hidden && $('.np-lyrics').hidden", msg="back to the queue")
+        self.b.key("Enter")  # the lyrics again
+        self.b.wait_js("$('.np-queue').hidden && !$('.np-lyrics').hidden", msg="the lyrics again")
+        self.backend.request("/music/control", {"cmd": "next"})
+        self.b.wait_js("$('.np-title').textContent === 'Song 2'", msg="the next song")
+        self.assertEqual(self.b.js("[$('.np-queue').hidden, $('.np-lyrics').hidden, $('.np-up').textContent]"), [True, False, "Lyrics"],
+                         "the lyrics stay open for the next song, the queue not shown beside them")
 
     def test_sleep_timer_button(self):
         self.b.js("navigate('album', {id: 'al1'})")
@@ -3715,6 +3794,8 @@ class UiLegalTest(UiBase):
         self.b.wait_js("current.name === 'legal' && $('[data-k=legal-nothing]')", msg="the page")
         self.assertEqual(self.texts(".legal .settings-part"), ["Licenses", "What Matinee Connects To"])
         self.assertEqual(self.b.js("$('[data-k=legal-jellyfin] .sval').textContent"), "CC BY-SA 4.0")
+        self.assertEqual(self.b.js("$('[data-k=legal-icons] .sval').textContent"), "Apache 2.0", "the symbols after Material Icons")
+        self.assertTrue(self.b.js("!!$('[data-k=legal-svclogos]')"), "Navidrome's and Audiobookshelf's logos")
         self.assertEqual(self.b.js("$('[data-k=legal-weather] .sval').textContent"), "Off", "no place chosen: no weather asked")
         self.b.js("focusEl($('[data-k=legal-jellyfin]'))")
         self.assertIn("not endorsed", self.b.js("document.activeElement.dataset.hint"), "what each means, beside it")

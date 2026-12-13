@@ -165,14 +165,15 @@ Object.assign(views, {
   // Waiting for another device's account: the code to type there, until it comes (Matinee then starts again); Back
   // stops waiting
   async transferin() {
+    const entry = current; // Back pressed while the code was asked for: no waiting for a page already left
     const r = await post("/transfer/wait");
+    if (current !== entry) return void (r && !r.error && post("/transfer/cancel"));
     const body = !r || r.error ? `<p class="jf-msg">${esc(t(`err_${r?.error || "service_unreachable"}`))}</p>`
       : `<p class="jf-msg">${esc(t("transferInHow", { name: r.name }))}</p><div class="transfer-code">${esc(r.code.replace(/^(\d{3})(\d{3})$/, "$1 $2"))}</div>
         <p class="jf-msg" id="tr-msg">${esc(t("transferWaiting", { time: clockTime(r.seconds) }))}</p>`;
     view.innerHTML = `${settingsSide(ICON_SETTINGS, t("transferInHint"))}<div class="grid-page settings transfer"><h1>${esc(t("transferIn"))}</h1>
       ${body}<div class="actions"><button class="btn f" data-k="tr-end" data-action="transferend">${t("cancel")}</button></div></div>`;
     if (!r || r.error) return;
-    const entry = current;
     clearInterval(trTimer);
     trTimer = setInterval(async () => {
       if (current !== entry) {
@@ -213,8 +214,10 @@ Object.assign(views, {
   async libcheck() {
     view.innerHTML = `${settingsSide(ICON_JELLYFIN, t("libCheckHint"))}<div class="grid-page settings libcheck" data-part="libcheck">
       <h1>${esc(t("libCheck"))}</h1><p class="jf-msg" id="lc-msg">${esc(t("lcScanning"))}</p><div id="lc-body"></div></div>`;
-    lcShow(await fetch("/library/check", { method: "POST", headers: JSON_HEADERS, body: "{}" }).then((r) => r.json()).catch(() => null));
-    const entry = current;
+    const entry = current; // Back pressed while it was asked for: nothing to look at again every second
+    const d = await fetch("/library/check", { method: "POST", headers: JSON_HEADERS, body: "{}" }).then((r) => r.json()).catch(() => null);
+    if (current !== entry) return;
+    lcShow(d);
     clearInterval(lcTimer);
     lcTimer = setInterval(() => (current === entry ? lcRefresh() : clearInterval(lcTimer)), 1000);
   },
@@ -245,8 +248,9 @@ Object.assign(views, {
     view.innerHTML = `${settingsSide(ICON_BLUETOOTH, t("btHint"))}<div class="grid-page settings bluetooth"><h1>Bluetooth</h1>
       <div class="slist">${srow("btscan", t("btScan"), "", `data-action="btscan"`, t("btHint"))}</div>
       <div id="btlist"></div></div>`;
+    const entry = current; // Back pressed during the first look: no looking on every two seconds
     await btScan();
-    const entry = current;
+    if (current !== entry) return;
     clearInterval(btTimer);
     btTimer = setInterval(() => (current === entry ? btRefresh() : clearInterval(btTimer)), 2000);
   },
