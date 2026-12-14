@@ -38,6 +38,7 @@ SYNC_LISTS = {
     "hiddenNextup": (HIDDEN_FILE, "nextup", lambda e: e, 500, 5000),
     "hiddenAlbums": (HIDDEN_FILE, "albums", lambda e: e, 500, 5000),
     "hiddenBooks": (HIDDEN_FILE, "books", lambda e: e, 500, 5000),
+    "hiddenEpisodes": (HIDDEN_FILE, "episodes", lambda e: e, 500, 5000),
     "jfEarly": (EARLY_FILE, "early", lambda e: e.get("id"), EARLY_KEEP, EARLY_KEEP),
 }
 # and what is kept as a file's keys rather than a list: the file, which of its keys, how many go up. Each key is an
@@ -63,7 +64,7 @@ def sync_key(name):
 
 
 # the lists whose entries are their own keys (an id as a string); the others' entries are dicts, keyed by a field
-SYNC_PLAIN = {"hiddenNextup", "hiddenAlbums", "hiddenBooks"}
+SYNC_PLAIN = {"hiddenNextup", "hiddenAlbums", "hiddenBooks", "hiddenEpisodes"}
 
 
 def sync_entry_shaped(name, entry):

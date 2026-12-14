@@ -2731,6 +2731,19 @@ class UiMenuTest(UiBase):
         self.b.key("Enter")
         self.b.wait_js("current.name === 'item'", msg="that title opens")
 
+    def test_remove_from_up_next(self):
+        """Up Next, a row of what was begun: a film taken off it there as on Continue Watching; not so on a shelf of
+        what is new."""
+        self.b.js("shelfCache.clear(); focusEl($('[data-k=menu-next]'))")
+        self.b.wait_js("$('#shelf h2')?.textContent === 'Up Next' && $('#shelf .card')", msg="its shelf")
+        self.assertEqual(self.texts("#shelf .label")[0], "Movie 1")
+        self.b.key("ArrowUp")
+        self.assertEqual(self.focus(), "shelf-next-0")
+        self.pick_option("Remove from This Row")
+        wait_for(lambda: self.mock.lib.userdata["m1"]["PlaybackPositionTicks"] == 0, msg="position forgotten on the server")
+        self.b.wait_js("![...document.querySelectorAll('#shelf .label')].some((l) => l.textContent === 'Movie 1')", msg="off Up Next")
+        self.assertEqual(self.b.js("current.name"), "menu")
+
     def test_up_next_without_what_was_marked_unwatched(self):
         """A title on Up Next marked as unwatched there: off the shelf at once, the person still on it."""
         self.b.js("shelfCache.clear(); focusEl($('[data-k=menu-next]'))")
@@ -3091,6 +3104,16 @@ class UiBooksTest(UiBase):
         self.b.wait_js("!document.querySelector('[data-k^=\"listen-\"]')", msg="gone from the row")
         self.assertEqual(self.backend.request("/hidden")[1]["books"], ["bk10"])
         self.assertEqual(self.abs.hidden[-1], "bk10")
+
+    def test_remove_a_book_from_up_next(self):
+        """Up Next is a row of what was begun, as Continue Listening: a book is taken off it there too."""
+        book = "[...document.querySelectorAll('#shelf .card')].find((c) => c.textContent.includes('Folge 10'))"
+        self.b.js("shelfCache.clear(); render({ name: 'menu' }, 'menu-next')")
+        self.b.wait_js(f"!!{book}", msg="the book begun on Up Next")
+        self.b.js(f"focusEl({book})")
+        self.pick_option("Remove from This Row")
+        self.b.wait_js(f"current.name === 'menu' && $('#shelf .card') && !{book}", msg="gone from Up Next")
+        self.assertEqual(self.backend.request("/hidden")[1]["books"], ["bk10"])
 
     def test_search_in_the_audiobooks(self):
         self.open_books()
@@ -4291,6 +4314,23 @@ class UiPodcastsTest(UiBase):
                            timeout=10, msg="as it is now, once Podfetch answered")
         finally:
             self.pf.slow = 0
+
+    def test_remove_an_episode_from_continue_listening(self):
+        self.b.js("forgetPods(); render({name: 'podcasts'})")
+        self.b.wait_js("current.name === 'podcasts' && $('[data-k=\"listen-0\"]')", msg="the episode begun")
+        self.b.js("focusEl($('[data-k=\"listen-0\"]'))")
+        self.pick_option("Remove from This Row")
+        self.b.wait_js("current.name === 'podcasts' && $('.rows .card') && !$('[data-k^=\"listen-\"]')", msg="gone from the row")
+        self.assertEqual(self.backend.request("/hidden")[1]["episodes"], ["e-22222222"])
+        self.assertEqual(self.pf.heard["e-22222222"], 2, "where it was stays on Podfetch")
+        self.b.js("shelfCache.clear(); render({ name: 'menu' }, 'menu-next')")
+        self.b.wait_js("current.name === 'menu' && $('#shelf h2')", msg="Up Next")
+        self.assertNotIn("Episode 1", " ".join(self.texts("#shelf .label")), "nor on Up Next")
+        self.b.key("Enter", hold_ms=900)
+        self.b.wait_js("!$('#options').hidden", msg="the options")
+        self.assertEqual(self.texts("#options .opt")[0], "Undo Remove")
+        self.b.key("Enter")
+        wait_for(lambda: self.backend.request("/hidden")[1]["episodes"] == [], msg="put back")
 
     def test_categories(self):
         self.b.js("navigate('podcasts')")

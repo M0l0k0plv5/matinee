@@ -17,9 +17,11 @@
   then albums, then songs; a single's song not beside its album), so one part cannot push the others off the page;
   "More in …" goes on in that part's own search with the same words. A letter grid for the remote; on a keyboard, just
   start typing, or paste with ⌘V or Ctrl+V.
-- **Remove from a row:** OK held on a tile in Continue Watching, Continue Listening, Recently or Most Played offers
-  to take it off. Continue Watching forgets the position on the Jellyfin server. Shows whose next episode stands there, books and Navidrome's
-  albums are only hidden in Matinee, because neither server can forget them; the general settings show them again.
+- **Remove from a row:** OK held on a tile in a row of what was begun or played (Up Next, Continue Watching,
+  Continue Listening, Recently or Most Played), in every part and on the start's shelves alike, offers to take it off;
+  on other rows it is not offered. Continue Watching forgets the position on the Jellyfin server. Shows whose next
+  episode stands there, books, podcasts' episodes and Navidrome's albums are only hidden in Matinee, because their servers
+  cannot forget them; a book or an episode comes back once played again, and the general settings show them all again.
 - **Continue Watching** holds what is begun, then the next episode of each show being watched. A show counts once
   an episode of it has been seen: one whose first minutes were only looked into does not stand there with episode 1,
   as Jellyfin's own Next Up would have it. What is stopped in its credits leaves it: a film or episode in the credits

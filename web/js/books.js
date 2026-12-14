@@ -145,8 +145,8 @@ async function pictureLater(img, ph, src) {
   }
 }
 
-const bookRow = (title, books, prefix) => !books.length ? ""
-  : `<section class="row"><h2>${esc(title)}</h2><div class="strip">${books.map((b, i) => bookCard(b, `${prefix}-${i}`)).join("")}</div></section>`;
+const bookRow = (title, books, prefix, history = false) => !books.length ? ""
+  : `${rowStart(history)}<h2>${esc(title)}</h2><div class="strip">${books.map((b, i) => bookCard(b, `${prefix}-${i}`)).join("")}</div></section>`;
 
 // A series of episodes ("Folge 212:…", "100A -…") in their order, other books by their title
 const episodeNo = (title) => Number(title.match(/\d+/)?.[0] ?? NaN);
@@ -174,7 +174,7 @@ Object.assign(views, {
       ...libs.map((l, i) => [{ Id: l.id, Name: l.name, Type: "Books", icon: "Book",
           wall: latest[i].filter((b) => b.cover).map((b) => bookCover(b, tileWidth(0.1))) }, "blib"])];
     let html = tiles.length ? libChips(tiles.map(([x, action], i) => libChip(x, `bsec-${i}`, action))) : "";
-    html += bookRow(t("continueListening"), begun.filter(showBook), "listen");
+    html += bookRow(t("continueListening"), begun.filter(showBook), "listen", true);
     libs.forEach((l, i) => { html += bookRow(t("newIn", { name: l.name }), latest[i], `new${i}`); });
     view.innerHTML = `${await tabBar("books")}<div id="stage-art" class="beside"></div><div class="home music-home"><section class="hero" id="hero">${chipHero(tiles[0]?.[0] ?? { Name: partName("books") })}</section><div class="rows"><div class="rows-track">${html}</div></div></div>`;
     view.dataset.plainHero = "1";

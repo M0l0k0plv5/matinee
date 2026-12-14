@@ -91,6 +91,19 @@ class PodfetchSessionTest(unittest.TestCase):
         self.assertNotIn("127.0.0.1", everything)
         self.assertEqual(self.b.request("/pf/podcast/../podcasts")[0], 404)
 
+    def test_an_episode_begun_taken_off_its_row(self):
+        """Podfetch cannot forget where an episode was: Matinee hides it from what is begun, until it is put back."""
+        sign_in(self.b, self.pf)
+        self.pf.heard["e-22222222"] = 2
+        begun = lambda: [e["id"] for e in self.b.request("/pf/recent")[1]["begun"]]
+        self.assertEqual(begun(), ["e-22222222"])
+        self.assertEqual(self.b.request("/forget", {"what": "episode", "id": "e-22222222"})[0], 200)
+        self.assertEqual(begun(), [], "off Continue Listening")
+        self.assertEqual(self.pf.heard["e-22222222"], 2, "where it was stays on Podfetch")
+        self.assertEqual(self.b.request("/hidden")[1]["episodes"], ["e-22222222"])
+        self.assertEqual(self.b.request("/forget/undo", {})[0], 200)
+        self.assertEqual(begun(), ["e-22222222"], "put back")
+
     def test_categories(self):
         sign_in(self.b, self.pf)
         pods = {p["id"]: p for p in self.b.request("/pf/podcasts")[1]["podcasts"]}
@@ -189,6 +202,11 @@ class PodcastPlayerTest(unittest.TestCase):
         self.b.request("/pf/play", {"id": "e-33333333"})
         wait_for(lambda: self.status().get("pos") is not None, msg="playing")
         self.assertLess(self.status()["pos"], 1.5)
+
+    def test_an_episode_taken_off_comes_back_when_played(self):
+        self.assertEqual(self.b.request("/forget", {"what": "episode", "id": "e-33333333"})[0], 200)
+        self.assertEqual(self.b.request("/pf/play", {"id": "e-33333333"})[0], 200)
+        self.assertEqual(self.b.request("/hidden")[1]["episodes"], [], "back in Continue Listening")
 
     def test_unknown_episode(self):
         self.assertEqual(self.b.request("/pf/play", {"id": "nope"})[0], 404)

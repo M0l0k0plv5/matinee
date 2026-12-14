@@ -82,8 +82,8 @@ function podCategories(podcasts) {
   return [...found.values()].sort((a, b) => b.n - a.n || catName(a.c).localeCompare(catName(b.c), LANG)).map((x) => x.c);
 }
 
-const episodeRow = (title, eps, prefix) => !eps.length ? ""
-  : `<section class="row"><h2>${esc(title)}</h2><div class="strip">${eps.map((e, i) => episodeCard(e, `${prefix}-${i}`)).join("")}</div></section>`;
+const episodeRow = (title, eps, prefix, history = false) => !eps.length ? ""
+  : `${rowStart(history)}<h2>${esc(title)}</h2><div class="strip">${eps.map((e, i) => episodeCard(e, `${prefix}-${i}`)).join("")}</div></section>`;
 
 Object.assign(views, {
   // Start of the podcasts: what is begun, the newest episodes of all, then the podcasts
@@ -101,7 +101,7 @@ Object.assign(views, {
     // at the top, as the libraries on Jellyfin's start: all podcasts; their categories on that page, as a library's genres
     const allChip = podcasts.length ? { Name: t("allPodcasts"), icon: "PodcastList" } : null;
     let html = allChip ? libChips([libChip(allChip, "pcat-all", "pcat")]) : "";
-    html += episodeRow(t("continueListening"), recent.begun, "listen");
+    html += episodeRow(t("continueListening"), recent.begun, "listen", true);
     html += episodeRow(t("newEpisodes"), recent.latest.slice(0, 30), "newep");
     html += podcasts.length ? `<section class="row"><h2>${t("podcasts")}</h2><div class="strip">${podcasts.map((p, i) => podcastCard(p, `pod-${i}`)).join("")}</div></section>`
       : `<div class="hint">${t("noPodcasts")}</div>`;

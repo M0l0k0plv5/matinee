@@ -40,8 +40,8 @@ function musicCard(x, kind, key) {
     art: cardImg(cover(x.coverArt, SQUARE_W), initials(name || "?")), label: name, sub: sub || null });
 }
 const songCount = (n) => (n === 1 ? t("song") : t("songs", { n }));
-const musicRow = (title, items, kind, prefix) => !items?.length ? ""
-  : `<section class="row"><h2>${esc(title)}</h2><div class="strip">${items.map((x, i) => musicCard(x, kind, `${prefix}-${i}`)).join("")}</div></section>`;
+const musicRow = (title, items, kind, prefix, history = false) => !items?.length ? ""
+  : `${rowStart(history)}<h2>${esc(title)}</h2><div class="strip">${items.map((x, i) => musicCard(x, kind, `${prefix}-${i}`)).join("")}</div></section>`;
 const musicGrid = (items, kind, prefix) => `<div class="grid">${items.map((x, i) => musicCard(x, kind, `${prefix}-${x.id ?? i}`)).join("")}</div>`;
 
 Object.assign(views, {
@@ -70,8 +70,8 @@ Object.assign(views, {
       { Id: "shuffle", Name: t("shuffleAll"), Type: "Shuffle", wall: wallOf(lists[3]) }];
     let html = libChips(sections.map((x, i) => libChip(x, `msec-${i}`, "msection")));
     html += musicRow(t("recentlyAdded"), lists[0].slice(0, 20), "album", "new"); // the 60 for the pictures of many
-    html += musicRow(t("recentlyPlayed"), lists[1], "album", "recent");
-    html += musicRow(t("mostPlayed"), lists[2], "album", "often");
+    html += musicRow(t("recentlyPlayed"), lists[1], "album", "recent", true);
+    html += musicRow(t("mostPlayed"), lists[2], "album", "often", true);
     html += musicRow(t("randomAlbums"), lists[3].slice(0, 20), "album", "random");
     html += musicRow(t("moreToDiscover"), lists[3].slice(20), "album", "random2"); // fills the bottom of the screen
     view.innerHTML = `${await tabBar("music")}<div id="stage-art" class="beside"></div><div class="home music-home"><section class="hero" id="hero">${chipHero(sections[0])}</section><div class="rows"><div class="rows-track">${html}</div></div></div>`;

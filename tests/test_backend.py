@@ -2099,10 +2099,10 @@ class ForgetTest(unittest.TestCase):
         self.assertEqual(self.forget("nextup", "s1"), 200)
         self.assertEqual(self.forget("album", "al1"), 200)
         self.assertEqual(self.forget("album", "al1"), 200)
-        self.assertEqual(self.backend.request("/hidden")[1], {"nextup": ["s1"], "albums": ["al1"], "books": []})
+        self.assertEqual(self.backend.request("/hidden")[1], {"nextup": ["s1"], "albums": ["al1"], "books": [], "episodes": []})
         self.assertEqual(self.backend.request("/settings")[1]["hidden"], 2)
         self.assertEqual(self.backend.request("/unhide", {})[0], 200)
-        self.assertEqual(self.backend.request("/hidden")[1], {"nextup": [], "albums": [], "books": []})
+        self.assertEqual(self.backend.request("/hidden")[1], {"nextup": [], "albums": [], "books": [], "episodes": []})
         self.assertEqual(self.backend.request("/settings")[1]["hidden"], 0)
 
     def test_the_last_one_taken_off_is_put_back(self):
@@ -2122,7 +2122,7 @@ class ForgetTest(unittest.TestCase):
         for what, value in (("everything", "m1"), ("resume", "../Users"), ("resume", ""), ("album", 5), ("nextup", None),
                             ("ytsearch", "x"), ("ytprogress", "abcdefghijk"), ("tvprogress", "x")):
             self.assertEqual(self.forget(what, value), 400, (what, value))
-        self.assertEqual(self.backend.request("/hidden")[1], {"nextup": [], "albums": [], "books": []})
+        self.assertEqual(self.backend.request("/hidden")[1], {"nextup": [], "albums": [], "books": [], "episodes": []})
 
 
 class SimilarTest(unittest.TestCase):

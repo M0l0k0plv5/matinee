@@ -19,7 +19,7 @@ from datetime import datetime
 from . import core
 from .core import conf, CONF_DIR, state, VERSION, write_private
 from .jellyfin_api import conf_changing, log_net, Pool, setup_jellyfin
-from .library import hide
+from .library import hide, load_hidden
 
 
 # "navidrome": {"server":…, "username":…} in config.json. Navidrome speaks the Subsonic API, which signs
@@ -351,13 +351,13 @@ def pf_podcast_page(pid):
 
 
 def pf_recent():
-    """What is begun (the latest first), the podcasts heard (the last one first) and the newest episodes of all
-    podcasts, each with its podcast's name."""
-    begun, heard = [], []
+    """What is begun (the latest first; not those taken off its row, see library.forget), the podcasts heard (the last
+    one first) and the newest episodes of all podcasts, each with its podcast's name."""
+    begun, heard, hidden = [], [], set(load_hidden()["episodes"])
     for x in pfj("/api/v1/podcasts/episode/lastwatched"):
         p = pf_podcast(x.get("podcast") or {})
         e = pf_episode(x.get("podcastEpisode") or {}, x.get("episode"), p)
-        if e["id"] and e["pos"] > 0 and not e["finished"]:
+        if e["id"] and e["pos"] > 0 and not e["finished"] and e["id"] not in hidden:
             begun.append(e)
         if p["id"] and p["id"] not in heard:
             heard.append(p["id"])
@@ -492,6 +492,7 @@ def pf_play(episode_id, at=None):
     start = float(ep["pos"]) if at is None else float(at)
     if ep["finished"] and at is None:  # heard to the end: from the start again
         start = 0
+    hide("episodes", ep["id"], on=False)  # played again: back in "Continue Listening"
     return {"id": ep["id"], "book": True, "podcast": podcast["id"], "url": url, "start": start,
             "title": ep["title"], "artist": podcast["name"], "duration": duration or None,
             "chapters": [{"start": c.get("startTime", 0), "end": c.get("endTime", 0), "title": c.get("title") or ""}

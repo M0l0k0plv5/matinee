@@ -323,10 +323,10 @@ def libcheck_view():
         return json.loads(json.dumps(libcheck))
 
 
-# Taken off a row in Matinee (the menu key: "Remove"): what Jellyfin and Navidrome cannot forget themselves.
-# A show in "Up Next" or a book comes back once it is played again; albums stay hidden until
+# Taken off a row in Matinee (the menu key: "Remove"): what Jellyfin, Navidrome and Podfetch cannot forget themselves.
+# A show in "Up Next", a book or a podcast's episode comes back once it is played again; albums stay hidden until
 # "Show hidden again" in the settings. Navidrome itself still has them in its history.
-HIDDEN_KINDS = ("nextup", "albums", "books")
+HIDDEN_KINDS = ("nextup", "albums", "books", "episodes")
 
 
 def load_hidden():
@@ -417,8 +417,8 @@ def unhide_all():
 
 def forget(what, value):
     """Take something off a row: "resume" (Jellyfin's Continue Watching: its position is reset on the server),
-    "nextup" (a show), "album" (Navidrome's recently/most played), "book" (Audiobookshelf's begun). What it took is kept for put_back (the last
-    one only, until Matinee is restarted)."""
+    "nextup" (a show), "album" (Navidrome's recently/most played), "book" (Audiobookshelf's begun), "episode" (a podcast's
+    episode begun). What it took is kept for put_back (the last one only, until Matinee is restarted)."""
     back = None
     if what == "resume":
         try:  # where it was, for put_back; taken off the row as well when that cannot be asked
@@ -439,6 +439,8 @@ def forget(what, value):
             services.absj(f"/api/me/progress/{value}/remove-from-continue-listening")
         except (services.AbsError, LookupError):
             pass
+    elif what == "episode":  # Podfetch keeps where it was: only hidden here (where it was stays for when it is played)
+        hide("episodes", value)
     else:
         raise ValueError(what)
     last_forgotten[0] = (what, value, back)
@@ -459,8 +461,8 @@ def put_back():
         if back["early"]:
             with changing(EARLY_FILE) as data:
                 data["early"] = back["early"] + [e for e in data.get("early", []) if not isinstance(e, dict) or e.get("id") != value]
-    elif what in ("nextup", "album", "book"):
-        hide({"nextup": "nextup", "album": "albums", "book": "books"}[what], value, on=False)
+    elif what in ("nextup", "album", "book", "episode"):
+        hide({"nextup": "nextup", "album": "albums", "book": "books", "episode": "episodes"}[what], value, on=False)
         if what == "book":
             try:
                 services.absj(f"/api/me/progress/{value}", "PATCH", {"hideFromContinueListening": False})

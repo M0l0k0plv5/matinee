@@ -590,7 +590,7 @@ class Handler(BaseHTTPRequestHandler):
         if self.path == "/forget":
             what, value = body.get("what"), body.get("id")
             if not isinstance(value, str) or not value or len(value) > 200 or what not in (
-                    "resume", "nextup", "album", "book"):
+                    "resume", "nextup", "album", "book", "episode"):
                 return self.send(400, b"{}")
             if not re.fullmatch(r"[\w-]+", value):
                 return self.send(400, b"{}")  # ids only: it goes into a Jellyfin path

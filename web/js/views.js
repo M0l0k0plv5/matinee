@@ -6,9 +6,9 @@
 
 
 // Taken off a row with OK held ("Remove from this row"): Jellyfin's Continue Watching forgets the position on
-// the server; shows in Up Next and Navidrome's albums played are
-// hidden by Matinee (the servers cannot forget them), see /hidden
-let hidden = { nextup: [], albums: [], books: [] };
+// the server; shows in Up Next, Navidrome's albums played, books
+// and podcasts' episodes begun are hidden by Matinee (the servers cannot forget them), see /hidden
+let hidden = { nextup: [], albums: [], books: [], episodes: [] };
 const loadHidden = () => fetch("/hidden").then((r) => (r.ok ? r.json() : null)).then((h) => { if (h) hidden = h; }).catch(() => {});
 const showShow = (it) => !hidden.nextup.includes(it.SeriesId);
 
@@ -35,17 +35,15 @@ const jfJson = (path) => getJson("/jf" + path);
 const showAlbum = (al) => !hidden.albums.includes(al.id);
 const showBook = (b) => !hidden.books.includes(b.id);
 
-// What "Remove" means for a tile, if anything: [what, id] for /forget
-const ROW_KEY = /^(resume|next|recent|often|listen|shelf-\w+)-\d+$/;
+// What "Remove" means for a tile, if anything: [what, id] for /forget. One rule for every part: a title on a row of
+// one's own history (rowStart) can be taken off it, whatever it is; on any other row nothing is
 function forgettable(el, it) {
-  const k = el?.dataset.k ?? "";
-  if (!it || !ROW_KEY.test(k)) return null;
-  if (it.kind === "album" && /^(recent|often|shelf-music)-/.test(k)) return ["album", it.id];
-  if (it.kind === "book" && /^(listen|shelf-books)-/.test(k)) return ["book", it.id];
-  if (it.Id && /^(resume|next|shelf-jellyfin)-/.test(k)) {
-    if (it.UserData?.PlaybackPositionTicks > 0) return ["resume", it.Id];
-    if (it.SeriesId) return ["nextup", it.SeriesId];
-  }
+  if (!it || !el.closest("[data-history]")) return null;
+  if (it.kind === "album") return ["album", it.id];
+  if (it.kind === "book") return ["book", it.id];
+  if (it.kind === "episode") return ["episode", it.id];
+  if (it.Id && it.UserData?.PlaybackPositionTicks > 0) return ["resume", it.Id];
+  if (it.Id && it.SeriesId) return ["nextup", it.SeriesId];
   return null;
 }
 
@@ -61,13 +59,15 @@ async function forgetIt(el, [what, id]) {
   if (what === "nextup") hidden.nextup.unshift(id);
   if (what === "album") hidden.albums.unshift(id);
   if (what === "book") hidden.books.unshift(id);
+  if (what === "episode") forgetPods(); // Podfetch's begun are asked again, without it (services.pf_recent)
   shelfCache.clear();
   forgetHome();
   toast(t("removedUndo"), 6000);
-  // the focus on the tile that takes its place (the next one, at the end the one before)
+  // the focus on the tile that takes its place (the next one, at the end the one before); on a row of one's history
+  // the next one takes over the key of the one taken off (rowStart)
   const next = el.nextElementSibling?.classList.contains("f") ? el.nextElementSibling : null;
   const prev = el.previousElementSibling?.classList.contains("f") ? el.previousElementSibling : null;
-  const key = ROW_KEY.test(el.dataset.k) ? (next ? el.dataset.k : prev?.dataset.k) : (next ?? prev)?.dataset.k;
+  const key = el.closest("[data-history]") ? (next ? el.dataset.k : prev?.dataset.k) : (next ?? prev)?.dataset.k;
   render(current, key);
 }
 
@@ -76,6 +76,7 @@ async function undoForget() {
   const r = await fetch("/forget/undo", { method: "POST", headers: JSON_HEADERS, body: "{}" }).catch(() => null);
   if (!r?.ok) return toast(t("saveFailed"), 4000);
   await loadHidden();
+  forgetPods();
   shelfCache.clear();
   forgetHome();
   toast(t("putBack"));
@@ -126,7 +127,7 @@ async function shelfData(id) {
     if (!s?.userId) return SIGNIN_AGAIN.test(s?.error ?? "") ? { kind: "signin" } : null; // not kept: asked again next time
     USER ??= s.userId; // what connect() would do: the shelf's titles open right away
     const items = await continueWatching(jfJson, s.userId, SHELF_SIZE);
-    if (items.length) data = { kind: "jf", title: t("continueWatching"), items, land: true };
+    if (items.length) data = { kind: "jf", title: t("continueWatching"), items, land: true, history: true };
     else {
       const latest = await getJson(`/jf/Items?userId=${s.userId}&Recursive=true&IncludeItemTypes=Movie,Series`
         + `&SortBy=DateCreated&SortOrder=Descending&Limit=${SHELF_SIZE}&${FIELDS}`);
@@ -136,12 +137,12 @@ async function shelfData(id) {
   } else if (id === "music") {
     for (const [type, title] of [["recent", "recentlyPlayed"], ["newest", "recentlyAdded"]]) {
       const albums = await nd("getAlbumList2", { type, size: SHELF_SIZE }).then((r) => (r.albumList2.album ?? []).filter(showAlbum)).catch(() => []);
-      if (albums.length) { data = { kind: "nd", title: t(title), items: albums }; break; }
+      if (albums.length) { data = { kind: "nd", title: t(title), items: albums, history: type === "recent" }; break; }
     }
   } else if (id === "books") {
     const begun = await getJson("/abs/api/me/items-in-progress");
     const items = books(begun?.libraryItems ?? []).filter(showBook);
-    if (items.length) data = { kind: "abs", title: t("continueListening"), items: items.slice(0, SHELF_SIZE) };
+    if (items.length) data = { kind: "abs", title: t("continueListening"), items: items.slice(0, SHELF_SIZE), history: true };
     else {
       const libs = (await getJson("/abs/api/libraries"))?.libraries ?? [];
       const latest = await Promise.all(libs.map((l) => getJson(`/abs/api/libraries/${l.id}/items?limit=${SHELF_SIZE}&sort=addedAt&desc=1&minified=1`)));
@@ -151,7 +152,7 @@ async function shelfData(id) {
     if (data) await loadBookProgress();
   } else if (id === "podcasts") {
     const r = await getJson("/pf/recent");
-    if (r?.begun?.length) data = { kind: "pf", title: t("continueListening"), items: r.begun.slice(0, SHELF_SIZE) };
+    if (r?.begun?.length) data = { kind: "pf", title: t("continueListening"), items: r.begun.slice(0, SHELF_SIZE), history: true };
     else if (r?.latest?.length) data = { kind: "pf", title: t("newEpisodes"), items: r.latest.slice(0, SHELF_SIZE) };
   } else if (id === "next") { // Up Next: what was begun anywhere, the latest first; to watch before to listen to
     const s = await getJson("/session");
@@ -169,7 +170,7 @@ async function shelfData(id) {
     // a few of them kept however many videos were begun
     const listen = all.filter((x) => ["abs", "pf"].includes(x.kind)), watch = all.filter((x) => !listen.includes(x));
     const items = [...watch.slice(0, SHELF_SIZE - Math.min(listen.length, UP_NEXT_LISTEN)), ...listen].slice(0, SHELF_SIZE);
-    if (items.length) data = { kind: "mix", title: t("upNext"), items };
+    if (items.length) data = { kind: "mix", title: t("upNext"), items, history: true };
   } else if (id === "settings") { // a look at the device: its servers, what is connected, the weather, Matinee's version
     const o = await getJson("/overview");
     if (o) data = { kind: "status", title: t("thisDevice"), o };
@@ -212,7 +213,7 @@ function shelfHtml(id, data) {
     : data.kind === "pf" ? data.items.map((e, i) => episodeCard(e, key(i)))
     : data.items.map((x, i) => (x.kind === "jf" ? card(x.it, { land: true, key: key(i) }) // Up Next
       : x.kind === "pf" ? episodeCard(x.it, key(i)) : bookCard(x.it, key(i))));
-  return `<section class="row"><h2>${esc(data.title)}</h2><div class="strip">${cards.join("")}</div></section>`;
+  return `${rowStart(data.history)}<h2>${esc(data.title)}</h2><div class="strip">${cards.join("")}</div></section>`;
 }
 
 // Above the settings in the main menu: is each server there, what is connected by Bluetooth (with its battery; only
@@ -347,7 +348,7 @@ async function buildHome({ watching, favorites, media, latest, libraries, newest
   const chips = [...libTiles.map((l, i) => libChip(l, `libs-${i}`, "library")), ...(ownChannels ? [ownChipHtml()] : [])];
   let html = chips.length ? libChips(chips) : "";
   // what is begun, then the next episodes of the shows being watched: one row, no second one for them
-  html += row(t("continueWatching"), watching, { land: true, prefix: "resume" });
+  html += row(t("continueWatching"), watching, { land: true, prefix: "resume", history: true });
   html += row(t("myList"), favorites, { prefix: "fav" });
   media.forEach((l, i) => (html += row(t("newIn", { name: l.Name }), latest[i], { prefix: `latest${i}` })));
   // nothing in it yet (a new server, its libraries still being scanned): what fills it, not a black page

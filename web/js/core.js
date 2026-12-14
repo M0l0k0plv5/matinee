@@ -558,9 +558,13 @@ function castRow(it) {
   }).join("")}</div></section>`;
 }
 
+// A row of one's own history (what was begun or played): its titles can be taken off it ("Remove from This Row",
+// see forgettable). Such a row's tiles are keyed by their place in it, so the one after takes the focus's key.
+const rowStart = (history) => `<section class="row"${history ? " data-history" : ""}>`;
+
 function row(title, items, opts = {}) {
   if (!items.length) return "";
-  return `<section class="row"><h2>${esc(title)}</h2><div class="strip">${items.map((it, i) => card(it, { ...opts, key: `${opts.prefix ?? title}-${i}` })).join("")}</div></section>`;
+  return `${rowStart(opts.history)}<h2>${esc(title)}</h2><div class="strip">${items.map((it, i) => card(it, { ...opts, key: `${opts.prefix ?? title}-${i}` })).join("")}</div></section>`;
 }
 
 function metaLine(it) {
