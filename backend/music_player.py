@@ -13,7 +13,7 @@ import uuid
 from .core import CUT_OFF_MARGIN, END_FILE_WAIT, RECONNECT_EVERY, RECONNECT_FOR, RUNTIME, save_state, state
 from .jellyfin_api import reload_token
 from .desktop import mpris_script
-from .preferences import setting
+from .preferences import QUIET_FILTER, quiet_sound, setting
 from .handoff import music_songs
 from .mpv_ipc import Mpv
 from .sleeping import sleep_timer
@@ -40,12 +40,25 @@ class MusicPlayer:
     def active(self):
         return self.proc is not None and self.proc.poll() is None
 
+    def quiet_changed(self):
+        """"Reduce Loud Sounds" turned on or off in the settings: on what plays now, not only from the next start."""
+        with self.lock:
+            if not self.active or not self.ctl:
+                return
+            try:  # both may be sent again: a filter of the same label is replaced, one not there removed quietly
+                if setting("quiet") == "on":
+                    self.ctl.command("af", "add", QUIET_FILTER)
+                else:
+                    self.ctl.command("af", "remove", "@quiet")
+            except OSError:
+                pass
+
     def start(self):
         sock = RUNTIME / f"kino-music-{os.getpid()}-{uuid.uuid4().hex[:8]}.sock"
         self.proc = proc = subprocess.Popen([
             "mpv", "--no-config", "--no-terminal", "--idle=yes", "--no-video", "--audio-display=no",
             "--force-window=no", "--ytdl=no", "--gapless-audio=weak", "--replaygain=album", f"--input-ipc-server={sock}",
-            f"--volume={state.get('volume', 100)}", *mpris_script()])
+            f"--volume={state.get('volume', 100)}", *quiet_sound(), *mpris_script()])
         conns = []
         try:
             for _ in range(2):  # one for commands, one for the events the monitor waits for

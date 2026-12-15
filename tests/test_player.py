@@ -546,6 +546,35 @@ class PlayerRealtimeTest(PlayerBase):
         self.play("m2", resume=False)
         self.assertEqual(self.backend.mpv("get_property", "volume"), 90)
 
+    def filters(self):
+        return [f.get("label", f.get("name")) for f in self.backend.mpv("get_property", "af") or []]
+
+    def test_reduce_loud_sounds_in_the_audio_tab(self):
+        """Audio in the info panel has "Reduce Loud Sounds" below the tracks: OK turns it on at once, after the
+        leveling, and it is kept for the next playback; the settings turn it off again."""
+        self.play("m1", resume=False)
+        self.assertNotIn("quiet", self.filters(), "off at first")
+        self.key("MENU")
+        for _ in range(4):
+            if self.panel() == "audio":
+                break
+            self.key("RIGHT")
+        self.assertEqual(self.panel(), "audio")
+        for _ in range(4):
+            self.key("DOWN")  # its last row
+        self.key("ENTER")
+        wait_for(lambda: self.filters() == ["lavfi", "quiet"], timeout=3, msg="on, after the leveling")
+        self.assertEqual(self.panel(), "audio", "the panel stays open")
+        self.key("GO_BACK")
+        self.stop()
+        self.play("m2", resume=False)
+        self.assertEqual(self.filters(), ["lavfi", "quiet"], "kept for the next playback")
+        self.assertEqual(self.backend.request("/settings")[1]["quiet"], "on")
+        self.assertEqual(self.backend.request("/settings", {"quiet": "off"})[0], 200)
+        self.stop()
+        self.play("m1", resume=False)
+        self.assertEqual(self.filters(), ["lavfi"], "off from the settings, the leveling kept")
+
     @unittest.skipUnless(sys.platform == "darwin", "an option of mpv on macOS only")
     def test_full_screen_without_a_space_of_its_own_on_a_mac(self):
         """macOS: the player fills the screen where it is, not in a Space of its own sliding in and out."""

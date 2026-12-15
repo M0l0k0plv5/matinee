@@ -131,11 +131,12 @@ LANG_NAMES = {
 
 
 def panel_texts():
-    """The info panel's words (kino.lua, user-data/kino/ui): its tabs ("Chapter {n}" filled in there), and the
-    languages under each of their codes."""
+    """The info panel's words (kino.lua, user-data/kino/ui): its tabs ("Chapter {n}" filled in there), the languages
+    under each of their codes, and the filter of "Reduce Loud Sounds"."""
     texts = {k: STRINGS[core.LANG][f"p_{k}"] for k in ("info", "chapters", "audio", "subtitles", "off", "chapter", "forced",
                                                     "speed", "normal", "decimal", "find", "looking", "none", "failed",
-                                                    "handoff", "handing")}
+                                                    "handoff", "handing", "quiet")}
+    texts["quietaf"] = preferences.QUIET_FILTER  # not a word: what Audio's "Reduce Loud Sounds" adds to mpv's filters
     texts["langs"] = {code: name for codes, name in zip(LANG_ALIASES, LANG_NAMES[core.LANG]) for code in codes}
     return texts
 

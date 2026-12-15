@@ -1353,13 +1353,15 @@ class UiTest(UiBase):
             self.b.key("ArrowDown")
             self.b.key("Enter")
             self.b.wait_js("document.querySelector('[data-k=set-audio] .sval')?.textContent === 'Deutsch'", msg="set")
+            self.choose("quiet", "On")  # Reduce Loud Sounds, under the audio language as on an Apple TV
+            self.b.wait_js("document.querySelector('[data-k=set-quiet] .sval')?.textContent === 'On'", msg="set")
             self.open_settings("subs")
             self.choose("subtitles", "Always")
             self.b.wait_js("document.querySelector('[data-k=set-subtitles] .sval')?.textContent === 'Always'", msg="set")
             s = self.backend.request("/settings")[1]
-            self.assertEqual((s["audio"], s["subtitles"], s["sublang"]), ("de", "always", "auto"))
+            self.assertEqual((s["audio"], s["quiet"], s["subtitles"], s["sublang"]), ("de", "on", "always", "auto"))
         finally:
-            self.backend.request("/settings", {"audio": "auto", "subtitles": "off"})
+            self.backend.request("/settings", {"audio": "auto", "quiet": "off", "subtitles": "off"})
 
     def test_check_the_library_and_fix_after_asking(self):
         lib, mock = self.mock.lib.items, self.mock

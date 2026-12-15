@@ -270,7 +270,7 @@ class Handler(BaseHTTPRequestHandler):
                                               "ask": setting("ask"), "version": VERSION, "tailscale": tailscale_info(), "timeSynced": time_synced(),
                                               "audio": setting("audio"), "subtitles": setting("subtitles"),
                                               "sublang": setting("sublang"), "framerate": setting("framerate"),
-                                              "moviesound": setting("moviesound"), "skipintro": setting("skipintro"), "substyle": setting("substyle"), "spoilers": setting("spoilers"), "sounds": sound_level(), "soundkind": setting("soundkind"),
+                                              "moviesound": setting("moviesound"), "quiet": setting("quiet"), "skipintro": setting("skipintro"), "substyle": setting("substyle"), "spoilers": setting("spoilers"), "sounds": sound_level(), "soundkind": setting("soundkind"),
                                               "badges": setting("badges"), "effects": setting("effects"), "textsize": setting("textsize"), "motion": setting("motion"), "size": setting("size"), "audiosync": audio_sync_now(),
                                               "serverVersion": server_version, "jellyfinReady": ready.is_set(),
                                               "sync": setting("sync"), "syncStatus": sync.status, "devices": sync.device_list(),

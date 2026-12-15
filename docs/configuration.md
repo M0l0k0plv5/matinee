@@ -28,6 +28,7 @@ The TV writes its choices into `config.json`:
 | `substyle` | `outline`, `box` | subtitles with a dark edge, or on a dark box (styled ASS subtitles keep their own look) |
 | `subsize` | `m`, `s`, `l`, `xl` | subtitle text size in the player: normal, small (80 %), large (125 %), extra large (150 %) |
 | `moviesound` | `level`, `original` | `level` lifts the quiet parts of a film's sound |
+| `quiet` | `off`, `on` | `on` reduces loud sounds (for the night) on everything played; of the device |
 | `ask` | `3`, `2`, `5`, `off` | "Still watching?" after that many episodes without a key |
 | `spoilers` | `show`, `hide` | episodes not watched yet: their still and text, or a blurred still and no text |
 | `badges` | `all`, `missing`, `off` | whether shows and seasons have all their aired episodes: `✓ 13` or `11/13` on their posters and seasons, missing episodes dimmed in a season; `missing` shows only the incomplete ones. Needs Jellyfin to list missing episodes (a metadata provider's placeholders, and *Display missing episodes* in the user's profile) |

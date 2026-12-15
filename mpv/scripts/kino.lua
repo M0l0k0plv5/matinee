@@ -425,6 +425,17 @@ local function panel_rows(id)
                     pick = function() mp.set_property_number(kind == "audio" and "aid" or "sid", track) end }
             end
         end
+        if kind == "audio" and ui("quietaf", "") ~= "" then
+            -- "Reduce Loud Sounds" for the night, below the tracks: the backend's filter (preferences.py, QUIET_GRAPH)
+            -- after the others, on or off at once; the backend keeps it for the next playback (kino-quiet). A switch,
+            -- not a track: the panel opens on the track playing, not on it (toggle)
+            local on = false
+            for _, f in ipairs(mp.get_property_native("af") or {}) do if f.label == "quiet" then on = true end end
+            out[#out + 1] = { name = ui("quiet", "Reduce Loud Sounds"), extra = "", on = on, toggle = true, pick = function()
+                if on then mp.commandv("af", "remove", "@quiet") else mp.commandv("af", "add", ui("quietaf", "")) end
+                mp.commandv("script-message", "kino-quiet", on and "off" or "on")
+            end }
+        end
         if kind == "sub" and mp.get_property_native("user-data/kino/subsearch") then -- a Jellyfin movie or episode
             out[#out + 1] = { name = ui("find", "Find Subtitles…"), extra = "", pick = function()
                 mp.set_property_native("user-data/kino/subfind", { state = "looking" })
@@ -530,7 +541,7 @@ local function panel_key(what)
         if P.row == 0 then
             if #rows == 0 then return panel_close() end -- Info: OK closes it
             P.row = 1
-            for i, r in ipairs(rows) do if r.on then P.row = i end end
+            for i, r in ipairs(rows) do if r.on and not r.toggle then P.row = i end end
         else
             if P.row > #rows then P.row = #rows end
             local picked = rows[P.row]
@@ -553,7 +564,7 @@ local function panel_open(id, into_list)
     local found = false -- a tab it does not have now (the chapters of a file with only one): on Info, on its tabs
     for i, t in ipairs(panel_tabs()) do if t.id == id then P.tab, found = i, true end end
     if into_list and found then
-        for i, r in ipairs(panel_rows(id)) do if r.on or i == 1 and P.row == 0 then P.row = i end end
+        for i, r in ipairs(panel_rows(id)) do if r.on and not r.toggle or i == 1 and P.row == 0 then P.row = i end end
     end
     for key, what in pairs(PANEL_KEYS) do
         mp.add_forced_key_binding(key, "kino-panel-" .. key, function() panel_key(what) end, { repeatable = true })

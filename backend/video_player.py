@@ -19,7 +19,7 @@ from .jellyfin_api import jf, log_failure
 from .desktop import focus_player, focus_ui, mpris_script, natural_scroll
 from .sound import audio_delay, audio_output, volume_keys
 from .playback import about_item, panel_texts, prepare, remember_early
-from .preferences import movie_sound, setting, SUB_BOX, SUB_SCALE
+from .preferences import movie_sound, quiet_sound, save_settings, setting, SUB_BOX, SUB_SCALE
 from .display import match_rate, switch_mode
 from .mpv_ipc import Mpv, osd_text
 from .sleeping import sleep_timer
@@ -234,6 +234,18 @@ class Player(Tracks):
             if e.get("event") == "client-message" and len(args) == 2 and args[0] == "kino-handoff":
                 self.handoff_to = args[1]
 
+    @staticmethod
+    def note_quiet(events):
+        """"Reduce Loud Sounds" turned on or off in the info panel (kino.lua, which changed the filter itself): kept
+        for the next playback and the music."""
+        for e in events:
+            args = e.get("args") or []
+            if e.get("event") == "client-message" and len(args) == 2 and args[0] == "kino-quiet" and args[1] in ("on", "off"):
+                try:
+                    save_settings({"quiet": args[1]})
+                except (OSError, ValueError) as err:
+                    print(f"Reduce Loud Sounds not kept: {err}", file=sys.stderr)
+
     def hand_off(self, what):
         target, self.handoff_to = self.handoff_to, None
         if target:
@@ -295,6 +307,7 @@ class Player(Tracks):
                 # on that, an assertion in its x11 code), but gpu's own fallback (mpv.conf) instead
                 *(["--gpu-context=waylandvk,wayland"] if display.IN_CAGE and sys.platform == "linux" else []),
                 *options,  # last, so they win
+                *quiet_sound(),  # after the options' --af (the leveling), which would otherwise replace it
             ]
             self.item_id = key
             self.error = None
@@ -382,6 +395,7 @@ class Player(Tracks):
             tracks_wanted = [e["args"][1:3] for e in mpv.events if e.get("event") == "client-message"
                              and e["args"][0] == "kino-remote-track" and len(e["args"]) == 3]
             self.note_handoff(mpv.events)
+            self.note_quiet(mpv.events)
             mpv.events.clear()
             try:
                 for kind, index in tracks_wanted:  # chosen with Jellyfin's remote control (remote_command)
@@ -561,6 +575,7 @@ class Player(Tracks):
                 break
             messages = [(e.get("args") or [None])[0] for e in mpv.events if e.get("event") == "client-message"]
             self.note_handoff(mpv.events)
+            self.note_quiet(mpv.events)
             mpv.events.clear()
             try:
                 pos = mpv.get("time-pos")

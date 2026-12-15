@@ -92,6 +92,7 @@ Object.assign(views, {
       ${line("set-wxplace", t("wxPlaceRow"), esc(s.weather ?? t("wxChoose")), `data-action="wxplace"`, t("saverWeatherHint"))}`)}`,
       av: `${part(t("setAv"), `
       ${choice("audio", t("audioLang"), audioOpts, t("audioHint"))}
+      ${choice("quiet", t("quiet"), [["off", t("off")], ["on", t("on")]], t("quietHint"))}
       ${open("subs", t("subtitles"), now("subtitles", subsOpts), t("subtitlesHint"))}
       ${displayOpts ? choice("display", t("display"), displayOpts, t("displayHint")) : ""}
       ${s.audiosync ? choice("audiosync", t("audioSync"), syncOpts, t("audioSyncHint", { name: syncName })) : ""}

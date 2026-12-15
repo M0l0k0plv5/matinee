@@ -19,7 +19,7 @@ SETTINGS = {"language": core.LANGS, "quality": ("auto", "original", "20", "8", "
             "audio": ("auto", *core.LANGS, "original"), "subtitles": ("off", "auto", "always"),
             "sublang": ("auto", *core.LANGS), "framerate": ("off", "on"), "saverweather": ("on", "off"),
             "sleepend": ("stop", "poweroff"), "scrobble": ("on", "off"),
-            "moviesound": ("level", "original"), "subsize": ("s", "m", "l", "xl"), "autooff": ("off", "2", "4", "8"),
+            "moviesound": ("level", "original"), "quiet": ("off", "on"), "subsize": ("s", "m", "l", "xl"), "autooff": ("off", "2", "4", "8"),
             "startwith": ("menu", "last", "live"), "autoupdate": ("off", "on"), "updatecheck": ("auto", "manual"),
             "skipintro": ("off", "offer", "auto"), "substyle": ("outline", "box"), "phoneremote": ("off", "on"),
             "podstore": ("server", "device"), "bookstore": ("server", "device"),
@@ -31,7 +31,7 @@ SETTINGS = {"language": core.LANGS, "quality": ("auto", "original", "20", "8", "
 # audio in Matinee's language, no subtitles until turned on in the player (for that playback)
 DEFAULTS = {"screensaver": 10, "ask": 3, "audio": "auto", "subtitles": "off", "sublang": "auto", "framerate": "on",
             "saverweather": "on", "sleepend": "stop", "scrobble": "on",
-            "moviesound": "level", "subsize": "m", "autooff": "off", "startwith": "menu", "autoupdate": "off", "updatecheck": "auto", "phoneremote": "off",
+            "moviesound": "level", "quiet": "off", "subsize": "m", "autooff": "off", "startwith": "menu", "autoupdate": "off", "updatecheck": "auto", "phoneremote": "off",
             "skipintro": "offer", "substyle": "outline", "spoilers": "show", "sounds": "medium", "soundkind": "click",
             "badges": "all", "effects": "auto", "textsize": "normal", "motion": "full",
             "size": "auto", "sync": "on", "maxage": "off", "podstore": "server", "bookstore": "server"}
@@ -49,6 +49,18 @@ LEVEL_FILTER = "lavfi=[dynaudnorm=f=250:g=15:p=0.9:m=10]"
 
 def movie_sound():
     return [f"--af={LEVEL_FILTER}"] if setting("moviesound") == "level" else []
+
+
+# "Reduce Loud Sounds" (as Apple TV calls it), for the night: what goes over about -28 dB is brought down to a sixth of
+# that, all of it lifted 8 dB after, and a limiter catches what is quicker than the compressor; an explosion is then
+# some 4 dB louder than the voices, not 20. On every sound Matinee plays (every video, music, books, podcasts),
+# after the leveling; the info panel's Audio (kino.lua) turns it on and off while it plays, with this graph
+QUIET_GRAPH = "acompressor=threshold=0.04:ratio=6:attack=20:release=250:makeup=2.5:knee=2.8,alimiter=limit=0.9:level=0"
+QUIET_FILTER = f"@quiet:lavfi=[{QUIET_GRAPH}]"
+
+
+def quiet_sound():
+    return [f"--af-append={QUIET_FILTER}"] if setting("quiet") == "on" else []
 
 
 # choices that are no more, as what took their place: effects "plain" and "black" are "light" (Reduced), starting
@@ -115,6 +127,9 @@ def save_settings(changes):
         display.apply_display(str(changes["display"]))
     if "phoneremote" in changes:
         phone_remote.apply()
+    if "quiet" in changes:  # on the music, book or podcast playing, at once
+        from .music_player import music
+        music.quiet_changed()
     if "podstore" in changes or "bookstore" in changes:  # podcasts or audiobooks kept on this disk, or on the server again
         from . import offline
         offline.changed()

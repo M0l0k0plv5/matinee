@@ -270,6 +270,7 @@ const G = {
   chip: glyph('<rect x="6" y="6" width="12" height="12" rx="2"/><rect x="9.5" y="9.5" width="5" height="5" rx=".5"/><path d="M9.5 2.5V6M14.5 2.5V6M9.5 18v3.5M14.5 18v3.5M2.5 9.5H6M2.5 14.5H6M18 9.5h3.5M18 14.5h3.5"/>'),
   globe: glyph('<circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c2.5 2.6 3.8 5.6 3.8 9s-1.3 6.4-3.8 9c-2.5-2.6-3.8-5.6-3.8-9S9.5 5.6 12 3z"/>'),
   home: glyph('<path d="M3.5 11.5 12 4l8.5 7.5"/><path d="M6 10v10h4.5v-5.5h3V20H18V10"/>'),
+  softer: glyph('<path d="M3.5 9.5H7L11.5 5.5v13L7 14.5H3.5z"/><path d="M15.5 12h5"/>'),  // Reduce Loud Sounds
   speaker: glyph('<path d="M3.5 9.5H7L11.5 5.5v13L7 14.5H3.5z"/><path d="M15 9a4 4 0 0 1 0 6M17.5 6.5a7.5 7.5 0 0 1 0 11"/>'),
   note: glyph('<path d="M9 18V5.5l11-2V16"/><circle cx="6.5" cy="18" r="2.5"/><circle cx="17.5" cy="16" r="2.5"/>'),
   sparkle: glyph('<path d="M11 3l1.8 5.2L18 10l-5.2 1.8L11 17l-1.8-5.2L4 10l5.2-1.8z"/><path d="M18.5 15v5M16 17.5h5"/>'),
@@ -311,7 +312,7 @@ const SET_ICONS = {
   "set-autooff": [G.power, "red"], "set-sleepend": [ICON_MOON, "indigo"], "set-unhide": [G.eye, "gray"],
   "set-saverweather": [G.weather, "sky"], "set-wxplace": [G.pin, "sky"],
   "set-audio": [G.talk, "orange"], "part-subs": [G.captions, "purple"], "set-display": [ICON_TV, "blue"],
-  "set-audiosync": [G.timer, "teal"], "set-volume": [G.speaker, "pink"],
+  "set-audiosync": [G.timer, "teal"], "set-volume": [G.speaker, "pink"], "set-quiet": [G.softer, "indigo"],
   "set-subtitles": [G.captions, "purple"], "set-sublang": [G.globe, "purple"], "set-subsize": [G.textSize, "purple"],
   "set-substyle": [G.textBox, "purple"],
   "part-update": [G.update, "blue"], "set-update": [G.update, "blue"], "set-autoupdate": [G.timer, "blue"],

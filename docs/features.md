@@ -79,6 +79,9 @@
 - **Sleep timer:** S in the player (or a remote's sleep key), the moon button on "Now Playing": 30, 60 or 90 minutes,
   at the end of the movie, episode or queue (with a book also at the end of the chapter), or off. When it is up, the
   sound fades out and playback stops; the volume stays as it was. On the thin client it can shut down afterwards.
+- **Reduce Loud Sounds:** for the night: explosions and loud music come down close to the voices, soft voices go up.
+  In the player's info panel under Audio (on or off at once, kept for what plays next) and in Settings → Video and
+  Audio. On everything Matinee plays: movies and shows, music, audiobooks and podcasts.
 - **Bluetooth:** Settings → Devices looks for devices nearby. OK on one pairs, trusts and connects
   it (or disconnects it), OK held forgets it. The sound then plays on it, and on it alone: the speaker or headphones
   connected before let go once the new one is there (they stay paired). A remote or keyboard is never disconnected
