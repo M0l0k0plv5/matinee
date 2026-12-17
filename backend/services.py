@@ -499,22 +499,64 @@ def pf_play(episode_id, at=None):
                          for c in chapters if isinstance(c, dict)]}
 
 
-def pf_find(term):
-    """Podcasts to follow, from the podcast directory through Podfetch's search: [{"id" (the directory's), "name", "author", "art",
-    "genre", "episodes", "following"}], the ones already followed marked (by their feed)."""
-    found = pfj(f"/api/v1/podcasts/0/{urllib.parse.quote(term, safe='')}/search")
-    followed = {str(p.get("rssfeed") or "").rstrip("/").lower() for p in pfj("/api/v1/podcasts")}
+def _followed():
+    """The podcasts followed in Podfetch: their feed (as compared) → their id there."""
+    return {str(p.get("rssfeed") or "").rstrip("/").lower(): str(p.get("id") or "") for p in pfj("/api/v1/podcasts")}
+
+
+def _directory(results, followed):
+    """Podcasts of the podcast directory (iTunes' answers) for the UI: [{"id" (the directory's), "name", "author", "art",
+    "genre", "episodes", "following", "pf" (its id in Podfetch, when followed)}]."""
     out = []
-    for r in (found.get("results") or []) if isinstance(found, dict) else []:
-        pid = r.get("collectionId") or r.get("trackId")
+    for r in results:
+        pid = r.get("collectionId") or r.get("trackId") if isinstance(r, dict) else None
         if not isinstance(pid, int) or not r.get("feedUrl"):
             continue  # nothing Podfetch could add
         art = r.get("artworkUrl600") or r.get("artworkUrl100") or ""
+        own = followed.get(str(r["feedUrl"]).rstrip("/").lower())
         out.append({"id": pid, "name": r.get("collectionName") or r.get("trackName") or "", "author": r.get("artistName") or "",
                     "art": art if art.startswith("https://") else "", "genre": r.get("primaryGenreName") or "",
-                    "episodes": r.get("trackCount") or 0,
-                    "following": str(r["feedUrl"]).rstrip("/").lower() in followed})
-    return out[:30]
+                    "episodes": r.get("trackCount") or 0, "following": own is not None, **({"pf": own} if own else {})})
+    return out
+
+
+def pf_find(term):
+    """Podcasts to follow, from the podcast directory through Podfetch's search, the ones already followed marked (by
+    their feed)."""
+    found = pfj(f"/api/v1/podcasts/0/{urllib.parse.quote(term, safe='')}/search")
+    return _directory((found.get("results") or []) if isinstance(found, dict) else [], _followed())[:30]
+
+
+# The most popular podcasts of a country, to look through without a search term: Apple's charts (its podcast
+# directory is the one Podfetch adds from), each asked for in full at the directory by its id, for its feed
+CHARTS = os.environ.get("KINO_CHARTS", "https://rss.marketingtools.apple.com")  # the tests use their own
+LOOKUP = os.environ.get("KINO_LOOKUP", "https://itunes.apple.com")
+CHART_COUNTRIES = {"de", "us", "fr", "es", "nl"}
+CHART_KEEP = 6 * 3600  # they change once a day or so
+charts = {}  # country → (when asked, the directory's answers in the charts' order)
+
+
+def pf_charts(country):
+    """The charts of a country (CHART_COUNTRIES), as pf_find's podcasts. PfError("charts_unreachable") without Apple."""
+    if country not in CHART_COUNTRIES:
+        raise ValueError(country)
+    kept = charts.get(country)
+    if not kept or time.time() - kept[0] > CHART_KEEP:
+        try:
+            req = urllib.request.Request(f"{CHARTS}/api/v2/{country}/podcasts/top/100/podcasts.json", headers={"User-Agent": "Matinee"})
+            with urllib.request.urlopen(req, timeout=10) as r:
+                ids = [str(x.get("id")) for x in json.loads(read_within(r, 15))["feed"]["results"] if str(x.get("id", "")).isdigit()]
+            req = urllib.request.Request(f"{LOOKUP}/lookup?id={','.join(ids)}&entity=podcast&country={country}",
+                                         headers={"User-Agent": "Matinee"})
+            with urllib.request.urlopen(req, timeout=10) as r:
+                found = {x.get("collectionId"): x for x in json.loads(read_within(r, 15)).get("results") or [] if isinstance(x, dict)}
+        except (OSError, ValueError, KeyError, TypeError, AttributeError) as e:
+            log_net(f"Podcast charts ({country}): {e}", e)
+            if kept:  # the ones from before, rather than nothing
+                return _directory(kept[1], _followed())
+            raise PfError("charts_unreachable") from None
+        kept = charts[country] = (time.time(), [found[int(i)] for i in ids if int(i) in found])
+    return _directory(kept[1], _followed())
 
 
 def pf_follow(directory_id):

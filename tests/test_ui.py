@@ -64,7 +64,9 @@ class UiBase(unittest.TestCase):
             from test_music import make_audio
             cls.pf = MockPodfetch(audio_path=make_audio(Path(cls.tmp) / "episode.ogg", EPISODE_SECONDS)).start()
             conf = {**(conf or {}), "podfetch": {"server": cls.pf.url, "username": PF_USER}}
-        cls.backend = Backend(cls.mock.url, mpv_dir=mpv_dir, language=cls.language, env={**env, **cls.extra_env}, conf=conf).start()
+        # the podcast directory's charts from the fake Podfetch, which serves them too
+        charts = {"KINO_CHARTS": cls.pf.url, "KINO_LOOKUP": cls.pf.url} if cls.pf else {}
+        cls.backend = Backend(cls.mock.url, mpv_dir=mpv_dir, language=cls.language, env={**env, **charts, **cls.extra_env}, conf=conf).start()
         if cls.pf:
             from mockpf import PF_PASSWORD
             (cls.backend.conf / "podfetch.json").write_text(json.dumps({"password": PF_PASSWORD}))
@@ -156,6 +158,14 @@ class UiBase(unittest.TestCase):
             self.b.key("ArrowDown")
         self.fail(f"row {prefix} not reached, focus: {self.focus()}")
 
+    def list_row(self, *ids):
+        """Put these (all twelve movies if none) on My List and show the home again: its row My List holds them in name
+        order, Movie 1 first, and the focus goes down into it."""
+        self.mock.lib.favorites.update(ids or [f"m{i}" for i in range(1, 13)])
+        self.b.js("forgetHome(); render({ name: 'home', args: {} })")
+        self.b.wait_js("current.name === 'home' && document.querySelector('[data-k=\"fav-0\"]')", msg="My List on the home")
+        self.go_to_row("fav")
+
     def open_library(self, name, bar=False):
         """Open the tile `name` in the Libraries row (bar: then up to its sorting, from the first title)."""
         self.go_to_row("libs")
@@ -186,8 +196,8 @@ class UiTest(UiBase):
     # ---------- Home ----------
 
     def test_home_shows_all_rows(self):
-        self.assertEqual(self.texts(".row h2"), ["Continue Watching", "New in Movies", "New in Shows"],
-                         "the libraries first, as small buttons without a heading")
+        self.assertEqual(self.texts(".row h2"), ["Continue Watching"],
+                         "the libraries first, as small buttons without a heading; no rows of what was added lately")
         self.assertEqual(self.texts('[data-k^="libs-"]'), ["Movies", "Shows", "Collections"])
         self.assertEqual(self.b.js("[...document.querySelectorAll('.tabbar .tab')].map((x) => x.dataset.k)"),
                          ["tab-search", "tab-jellyfin", "tab-settings"], "its search and settings at the ends of the bar")
@@ -202,7 +212,7 @@ class UiTest(UiBase):
         self.assertIn("S1 E2", self.focus_text(), "after what is begun, the show's next episode")
 
     def test_hero_follows_focus(self):
-        self.go_to_row("latest0")
+        self.list_row()
         self.b.key("ArrowRight")
         self.b.key("ArrowRight")
         self.b.wait_js("document.querySelector('#hero').innerHTML.includes('Movie 3')", msg="hero shows movie 3")
@@ -224,7 +234,7 @@ class UiTest(UiBase):
                          "the very first tile has nothing before it")
 
     def test_no_empty_space_below_the_last_row(self):
-        self.go_to_row("latest1")
+        self.list_row()
         time.sleep(0.6)
         gap = self.b.js("$('.home .rows').getBoundingClientRect().bottom - [...document.querySelectorAll('.home .row')].pop().getBoundingClientRect().bottom")
         self.assertLess(gap, 80, "the last row ends at the bottom, it is not moved up to the top")
@@ -246,7 +256,7 @@ class UiTest(UiBase):
     def test_hero_stays_below_the_bar_with_the_music_bar(self):
         """The music's bar shortens the hero: the line above, a logo, the facts and a long text must not go up behind
         the bar of parts (they did on the TV: the logo under the bar)."""
-        self.go_to_row("latest0")
+        self.list_row()
         self.b.wait_js("$('#hero .logo')?.complete && $('#hero .overview')", msg="the newest film, its logo above")
         try:
             self.b.js("document.body.classList.add('with-nowbar');"
@@ -339,7 +349,7 @@ class UiTest(UiBase):
         self.b.wait_js("current.name === 'settings' && current.args.part === 'movies'", msg="Jellyfin's settings")
 
     def test_row_moves_on_the_gpu(self):
-        self.go_to_row("latest0")
+        self.list_row()
         self.b.key("ArrowRight", pause=0.1)
         self.assertIn(self.b.js("document.activeElement.closest('.strip').style.transform"), ("", "translate3d(0px, 0px, 0px)"),
                       "a tile in view: the focus goes to it, the row stays")
@@ -351,7 +361,7 @@ class UiTest(UiBase):
         self.assertEqual(self.b.js("document.querySelector('.home .rows').scrollTop"), 0, "no native scrolling")
 
     def test_row_turns_a_page_at_its_edge(self):
-        self.go_to_row("latest0")
+        self.list_row()
         strip = "document.activeElement.closest('.strip')"
         shown = f"[...{strip}.children].filter((c) => {{ const r = c.getBoundingClientRect(); return r.left >= 0 && r.right <= innerWidth; }}).length"
         # where the row stops: its focused tile first, or its end (the last tile at the right, as far as it goes)
@@ -380,23 +390,24 @@ class UiTest(UiBase):
     # ---------- Navigation ----------
 
     def test_entering_a_row_starts_at_its_first_tile(self):
-        self.go_to_row("latest0")
-        self.assertEqual(self.focus(), "latest0-0")
-        for _ in range(3):
-            self.b.key("ArrowRight", pause=0.15)
+        self.list_row()
+        self.assertEqual(self.focus(), "fav-0")
+        self.b.key("ArrowUp")
+        self.assertEqual(self.focus(), "resume-0")
+        self.b.key("ArrowRight", pause=0.15)
         self.b.key("ArrowDown")
-        self.assertEqual(self.focus(), "latest1-0", "not the tile that happens to be below")
+        self.assertEqual(self.focus(), "fav-0", "not the tile that happens to be below")
 
     def test_coming_back_to_a_row_restores_its_tile(self):
-        self.go_to_row("latest0")
+        self.list_row()
         for _ in range(3):
             self.b.key("ArrowRight", pause=0.15)
-        self.b.key("ArrowDown")
         self.b.key("ArrowUp")
-        self.assertEqual(self.focus(), "latest0-3")
+        self.b.key("ArrowDown")
+        self.assertEqual(self.focus(), "fav-3")
 
     def test_cast_leads_to_what_else_is_with_them(self):
-        self.go_to_row("latest0")
+        self.list_row()
         self.b.key("Enter")
         self.b.wait_js("current.name === 'item' && document.querySelector('[data-k^=\"similar-\"]')")
         self.b.key("ArrowDown")
@@ -418,7 +429,7 @@ class UiTest(UiBase):
         self.b.wait_js("current.name === 'item' && document.activeElement?.dataset.k === 'cast-0'", msg="and on the movie, at the face")
 
     def test_open_and_back_keeps_focus(self):
-        self.go_to_row("latest0")
+        self.list_row()
         self.b.key("ArrowRight")
         before = self.focus()
         self.b.key("Enter")
@@ -431,7 +442,7 @@ class UiTest(UiBase):
     def test_back_shows_the_page_as_it_was(self):
         """The row moved as far as it was, the tile at the same place, and its pictures there at once (not faded in
         again from nothing, as every picture of the page was when it was built anew)."""
-        self.go_to_row("latest0")
+        self.list_row()
         for _ in range(9):
             self.b.key("ArrowRight", pause=0.15)
         time.sleep(0.6)  # the row's glide and the tile's lift
@@ -440,7 +451,7 @@ class UiTest(UiBase):
         self.b.key("Enter")
         self.b.wait_js("current.name === 'item'")
         self.b.key("Escape", pause=0)
-        self.b.wait_js("current.name === 'home' && document.activeElement.dataset.k === 'latest0-9'", msg="back on the tile")
+        self.b.wait_js("current.name === 'home' && document.activeElement.dataset.k === 'fav-9'", msg="back on the tile")
         faded = self.b.js("""[...view.querySelectorAll('.card .art img')].filter(i => { const r = i.getBoundingClientRect();
             return i.complete && r.width && r.right > 0 && r.left < innerWidth && r.bottom > 0 && r.top < innerHeight; })
             .filter(i => parseFloat(getComputedStyle(i).opacity) < 0.99).length""")
@@ -533,7 +544,7 @@ class UiTest(UiBase):
 
     def open_movie_with_long_overview(self):
         self.mock.lib.items["m1"]["Overview"] = " ".join(f"Sentence number {i} of a long story." for i in range(80)) + " The end."
-        self.go_to_row("latest0")
+        self.list_row()
         self.b.key("Enter")
         self.b.wait_js("current.name === 'item' && document.querySelector('.detail .hero')")
         self.assertEqual(self.focus(), "resume", "still starts on the play button")
@@ -603,21 +614,21 @@ class UiTest(UiBase):
         self.assertEqual(self.focus(), "resume")
 
     def test_short_overview_is_not_focusable(self):
-        self.go_to_row("latest0")
+        self.list_row()
         self.b.key("Enter")
         self.b.wait_js("current.name === 'item' && document.querySelector('.detail .overview')")
         self.b.key("ArrowUp")
         self.assertEqual(self.focus(), "resume", "nothing to open, so nothing to select")
 
     def test_director_in_meta_line(self):
-        self.go_to_row("latest0")
+        self.list_row()
         self.b.key("Enter")
         self.b.wait_js("current.name === 'item' && document.querySelector('.detail .meta')")
         self.assertIn("Directed by Some Director", self.texts(".detail .meta span"))
         self.assertNotIn("Some Director", self.texts(".people .label"), "directors are not listed as cast")
 
     def test_similar_movies_below_cast(self):
-        self.go_to_row("latest0")
+        self.list_row()
         self.b.key("Enter")  # movie 1, genre Action
         self.b.wait_js("current.name === 'item'")
         self.assertEqual(self.texts(".row h2"), ["Cast", "More Like This"])
@@ -629,7 +640,7 @@ class UiTest(UiBase):
     def test_detail_page_does_not_wait_for_similar(self):
         self.mock.similar_delay = 2
         try:
-            self.go_to_row("latest0")
+            self.list_row()
             self.b.key("Enter", pause=0)
             start = time.time()
             self.b.wait_js("current.name === 'item' && document.querySelector('.detail .hero')", msg="detail page")
@@ -643,9 +654,9 @@ class UiTest(UiBase):
     def test_similar_row_is_loaded_ahead_while_resting_on_a_tile(self):
         self.mock.similar_delay = 1.5
         try:
-            self.go_to_row("latest0")
+            self.list_row()
             self.b.key("ArrowRight")
-            self.assertEqual(self.focus(), "latest0-1")
+            self.assertEqual(self.focus(), "fav-1")
             time.sleep(0.6 + 1.5 + 0.5)  # rest on the tile until the row has been loaded ahead
             self.b.key("Enter", pause=0)
             self.b.wait_js("current.name === 'item' && document.querySelector('.detail .hero')", msg="detail page")
@@ -655,7 +666,7 @@ class UiTest(UiBase):
 
     def test_holding_an_arrow_does_not_load_ahead(self):
         self.b.js("window.asked = 0; const f = fetch; fetch = (u, o) => { if (String(u).startsWith('/similar/')) asked++; return f(u, o); }")
-        self.go_to_row("latest0")
+        self.list_row()
         for _ in range(5):
             self.b.key("ArrowRight", pause=0.1)
         time.sleep(1)
@@ -664,7 +675,7 @@ class UiTest(UiBase):
     def test_a_held_arrow_keeps_its_pace(self):
         """A keyboard repeating a little faster than the pace (a Mac's, every 90 ms): a step every 110 ms all the
         same, not every second repeat dropped (which made it one every 180 ms); none after letting go."""
-        self.go_to_row("latest0")
+        self.list_row()
         self.b.js("window.steps = 0; document.addEventListener('focusin', () => steps++)")
         send = lambda **kw: self.b.call("Input.dispatchKeyEvent", key="ArrowRight", code="ArrowRight",
                                         windowsVirtualKeyCode=self.b.VK["ArrowRight"], **kw)
@@ -693,7 +704,7 @@ class UiTest(UiBase):
             self.mock.similar_delay = 0
 
     def test_back_from_similar_movie_goes_to_the_movie_before(self):
-        self.go_to_row("latest0")
+        self.list_row()
         self.b.key("Enter")
         self.b.wait_js("document.querySelector('[data-k^=similar-]')", msg="similar row")
         self.go_to_row("similar")
@@ -705,13 +716,13 @@ class UiTest(UiBase):
         self.b.wait_js("current.name === 'item' && document.activeElement.dataset.k === 'similar-1'",
                        msg="the movie before, on that tile")
         self.b.key("Escape")
-        self.b.wait_js("current.name === 'home' && document.activeElement.dataset.k === 'latest0-0'",
+        self.b.wait_js("current.name === 'home' && document.activeElement.dataset.k === 'fav-0'",
                        msg="then home, on the tile it started from")
 
     def test_refresh_keeps_a_step_taken_while_it_loads(self):
         """A change on the server builds the page again where it stands; a step along the similar row while that
         loads is kept, not undone by the tile focused when it began."""
-        self.go_to_row("latest0")
+        self.list_row()
         self.b.key("Enter")
         self.b.wait_js("current.name === 'item' && document.querySelector('[data-k^=similar-]')", msg="similar row")
         self.go_to_row("similar")
@@ -755,13 +766,12 @@ class UiTest(UiBase):
         self.assertEqual(self.focus(), "ep-e13", "the next one is one key away")
 
     def test_a_new_season_shows_as_its_show(self):
+        """Above the library's button, its newest posters: a new season there as its show, and once."""
         self.mock.latest_extra = {"lt": ["se2", "e21"]}
         self.addCleanup(setattr, self.mock, "latest_extra", {})
-        self.b.js("render(current)")
-        self.b.wait_js("document.querySelector('[data-k=\"latest1-1\"]')", msg="new in shows")
-        self.assertEqual(self.texts('[data-k^="latest1-"] .label'), ["Test Show", "Test Show"], "the season as its show, once")
-        self.go_to_row("latest1")
-        self.b.wait_js("$('#hero .overview')?.textContent === 'A show.'", msg="the show's text above")
+        self.b.js("forgetHome(); render(current)")
+        self.b.wait_js("libWalls.get('lt')?.length === 2", msg="the shows' newest")
+        self.assertEqual(self.b.js("libWalls.get('lt').map((x) => x.Name)"), ["Test Show", "Episode 1"], "the season as its show, once")
 
     def test_library_opens_on_the_first_title(self):
         self.open_library("Movies")
@@ -769,7 +779,7 @@ class UiTest(UiBase):
         self.assertEqual(self.focus(), self.b.js("document.querySelector('.grid .card').dataset.k"))
 
     def test_no_similar_row_when_empty(self):
-        self.go_to_row("latest1")
+        self.list_row("s1")
         self.b.key("Enter")
         self.b.wait_js("document.querySelectorAll('#episodes .card').length === 4")
         self.assertNotIn("More Like This", self.texts(".row h2"))
@@ -779,7 +789,7 @@ class UiTest(UiBase):
     def test_unstarted_show_opens_on_season_1(self):
         for ud in self.mock.lib.userdata.values():
             ud["Played"] = False
-        self.go_to_row("latest1")
+        self.list_row("s1")
         self.b.key("Enter")
         self.b.wait_js("document.querySelectorAll('#episodes .card').length === 4", msg="episodes loaded")
         self.assertEqual(self.texts(".chip.sel"), ["Season 1✓ 4"], "with its badge")
@@ -792,7 +802,7 @@ class UiTest(UiBase):
         for i, ud in self.mock.lib.userdata.items():
             ud["Played"] = i == "e11"
         try:
-            self.go_to_row("latest1")
+            self.list_row("s1")
             self.b.key("Enter")
             self.b.wait_js("document.querySelectorAll('#episodes .card').length === 4", msg="episodes loaded")
             self.assertEqual(self.texts("#episodes .ep-overview"), ["Plot of S1E1."], "only the one watched has its text")
@@ -852,7 +862,7 @@ class UiTest(UiBase):
         self.b.js("closeVolume(); SOUNDS = 0; audioCtx = null")
 
     def test_show_with_season_switch(self):
-        self.go_to_row("latest1")
+        self.list_row("s1")
         self.b.key("Enter")
         self.b.wait_js("document.querySelectorAll('#episodes .card').length === 4", msg="episodes loaded")
         self.assertIn("S1 E2", self.focus_text(), "play button shows the next episode")
@@ -872,7 +882,7 @@ class UiTest(UiBase):
         self.mock.push("LibraryChanged")  # counted anew
         self.addCleanup(self.mock.push, "LibraryChanged")  # and again for the next test's library
         wait_for(lambda: (self.b.js("loadBadges(true).then(() => !!BADGES.seasons.se3)")), msg="its count known")
-        self.go_to_row("latest1")
+        self.list_row("s1")
         self.b.key("Enter")
         self.b.wait_js("document.querySelectorAll('#episodes .card').length === 4", msg="episodes loaded")
         self.assertEqual(self.texts(".chip"), ["Season 1✓ 4", "Season 24/5", "Season 30/2"], "shown with what is missing")
@@ -882,7 +892,7 @@ class UiTest(UiBase):
         self.b.wait_js("document.querySelectorAll('#episodes .card.missing').length === 2", msg="its episodes, all missing")
 
     def test_missing_episodes_and_complete_seasons(self):
-        self.go_to_row("latest1")
+        self.list_row("s1")
         self.b.key("Enter")
         self.b.wait_js("document.querySelectorAll('#episodes .card').length === 4", msg="episodes loaded")
         self.assertEqual(self.b.js("[...document.querySelectorAll('.chip .count-badge')].map((b) => b.className)"),
@@ -1111,7 +1121,7 @@ class UiTest(UiBase):
             self.mock.items_delay = 0
 
     def test_back_from_movie_opened_on_home_goes_home(self):
-        self.go_to_row("latest0")
+        self.list_row()
         self.b.key("ArrowRight")
         self.b.key("ArrowRight")
         before = self.focus()
@@ -1122,7 +1132,7 @@ class UiTest(UiBase):
                        msg="home again, on that movie, not in its library")
 
     def test_back_from_a_start_goes_up_to_its_bar_first(self):
-        self.go_to_row("latest0")
+        self.list_row()
         self.b.key("Escape")
         self.b.wait_js("current.name === 'home' && document.activeElement.matches('.tabbar .tab.sel')",
                        msg="up to the bar")
@@ -1131,7 +1141,7 @@ class UiTest(UiBase):
         self.b.wait_js("current.name === 'menu'", msg="then the main menu")
 
     def test_last_tile_keeps_distance_from_the_screen_edge(self):
-        self.go_to_row("latest0")
+        self.list_row()
         for _ in range(12):
             self.b.key("ArrowRight", pause=0.1)
         time.sleep(0.6)  # the row has slid into place
@@ -1140,7 +1150,7 @@ class UiTest(UiBase):
         self.assertGreater(gap_right, pad * 0.8, "same margin on the right as on the left")
 
     def test_back_after_several_similar_movies_goes_through_them(self):
-        self.go_to_row("latest0")
+        self.list_row()
         self.b.key("Enter")
         self.b.wait_js("document.querySelector('[data-k^=similar-]')")
         self.go_to_row("similar")
@@ -1526,13 +1536,13 @@ class UiTest(UiBase):
     def test_desk_size(self):
         """Settings → General → Size: at a desk everything smaller, more tiles to a row, nothing beyond the window's
         edge; Automatic says what it is here (the tests: a television's)."""
-        self.go_to_row("latest0")
+        self.list_row()
         in_view = "[...document.activeElement.closest('.strip').querySelectorAll('.card')].filter((c) => c.getBoundingClientRect().right <= innerWidth).length"
         on_tv = self.b.js(in_view)
         self.assertEqual(self.backend.request("/settings", {"size": "desk"})[0], 200)
         try:
             self.b.js("useSize('desk'); navigate('home')")
-            self.go_to_row("latest0")
+            self.list_row()
             time.sleep(0.5)
             self.assertGreater(self.b.js(in_view), on_tv, "more tiles to a row")
             self.assertAlmostEqual(self.b.js("parseFloat(getComputedStyle(document.documentElement).fontSize) / innerWidth"), 0.0105 * 0.75,
@@ -1874,7 +1884,7 @@ class UiTest(UiBase):
         self.b.wait_js("current.name === 'settings' && $('.settings').dataset.part === 'navidrome'", msg="Navidrome's settings")
 
     def test_starting_shows_what_starts(self):
-        self.go_to_row("latest0")
+        self.list_row()
         self.b.js("curtain.classList.add('on'); curtainTitle(document.activeElement)")
         name = self.b.js("reg[document.activeElement.dataset.r].Name")
         self.assertEqual(self.b.js("$('#curtain .curtain-title').textContent").split(" · ")[-1], name.split(" · ")[-1] if name else "")
@@ -1908,7 +1918,7 @@ class UiTest(UiBase):
     def test_way_back_before_the_music_bar(self):
         """Down while the page still glides from a step up finds nothing below yet: back where the step came from, not
         into the bar of the music playing; below the last row without a way back, the bar."""
-        self.go_to_row("latest0")
+        self.list_row()
         self.b.js("window.stepFrom = document.activeElement")
         self.b.js("nowbar.hidden = false; nowbar.innerHTML = '<div><b>Song</b><span>Artist</span></div>';"
                   "document.body.classList.add('with-nowbar')")
@@ -1991,18 +2001,18 @@ class UiTest(UiBase):
     # ---------- Watched state ----------
 
     def test_long_press_ok_opens_the_options(self):
-        self.go_to_row("latest0")
+        self.list_row()
         self.b.key("ArrowRight")  # movie 2
         self.b.key("Enter", hold_ms=1000)
-        self.assertEqual(self.texts("#options .opt")[:2], ["Add to My List", "Mark as Watched"])
+        self.assertEqual(self.texts("#options .opt")[:2], ["Remove from My List", "Mark as Watched"])
         self.assertEqual(self.view(), "home", "a long press opens nothing else")
         self.b.key("ArrowDown")
         self.b.key("Enter")
         wait_for(lambda: self.mock.lib.userdata["m2"]["Played"], msg="movie 2 watched")
-        self.b.wait_js("document.querySelector('[data-k=\"latest0-1\"] .watched')", msg="check mark on the tile")
+        self.b.wait_js("document.querySelector('[data-k=\"fav-1\"] .watched')", msg="check mark on the tile")
 
     def test_menu_key_is_the_volume(self):
-        self.go_to_row("latest0")
+        self.list_row()
         start = self.focus()
         self.b.key("ContextMenu")  # not the TV computer: its desktop has the volume
         self.b.wait_js("$('#toast').textContent === 'The volume is set on this computer itself.'", msg="says where")
@@ -2020,7 +2030,7 @@ class UiTest(UiBase):
     def test_volume_keys_anywhere(self):
         """A keyboard's or a speaker's volume keys change the volume on any page, as in the player (fetch stubbed:
         the TV computer's /volume)."""
-        self.go_to_row("latest0")
+        self.list_row()
         start = self.focus()
         self.b.js("""window.vol = 40; window.steps = []; window.realFetch = fetch; const real = fetch;
           window.fetch = (u, o) => (String(u) === '/volume' ? (steps.push(JSON.parse(o.body).step), vol += JSON.parse(o.body).step,
@@ -2037,7 +2047,7 @@ class UiTest(UiBase):
             self.b.js("closeVolume(); window.fetch = realFetch")
 
     def test_short_ok_does_not_mark(self):
-        self.go_to_row("latest0")
+        self.list_row()
         self.b.key("Enter")
         self.b.wait_js("current.name === 'item'")
         self.assertFalse(self.mock.lib.userdata["m1"]["Played"])
@@ -2117,7 +2127,7 @@ class UiTest(UiBase):
     def test_the_wheel_moves_as_far_as_the_fingers(self):
         """A trackpad's small steps move the page and, sideways, the row under the pointer as far as they go (no
         further than their ends); a click held is a click (the right click has the options)."""
-        self.go_to_row("latest0")  # the movies added lately: more than fit
+        self.list_row()  # the movies added lately: more than fit
         self.b.js("document.activeElement.closest('.strip').id = 'longstrip'")
         time.sleep(0.5)
         self.mouse("mouseMoved", "#longstrip > .f")
@@ -2166,7 +2176,7 @@ class UiTest(UiBase):
 
     def test_a_row_turned_with_the_mouse(self):
         """Over a row that goes on beyond the screen: › at its end turns a page of it, ‹ back; the page stays."""
-        self.go_to_row("latest0")  # the movies added lately: more than fit
+        self.list_row()  # the movies added lately: more than fit
         self.b.js("document.activeElement.closest('.strip').id = 'longstrip'")
         self.assertGreater(self.b.js("stripEnds($('#longstrip')).max"), 0, "longer than the screen")
         time.sleep(0.5)  # the page moved to it
@@ -2305,9 +2315,9 @@ class UiTest(UiBase):
         self.b.wait_js("current?.name === 'menu'")
         self.b.js("focusEl($('[data-k=menu-jellyfin]'))")  # the dock starts on Up Next
         self.b.key("Enter")
-        self.b.wait_js("current.name === 'home' && document.querySelector('[data-k^=\"latest0-\"]')")
+        self.b.wait_js("current.name === 'home' && document.querySelector('[data-k^=\"libs-\"]')")
         self.assertFalse(self.b.js("!!document.querySelector('[data-k^=\"resume-\"]')"), "still off after a reload")
-        self.go_to_row("latest0")
+        self.list_row()
         self.b.key("Enter", hold_ms=900)
         self.assertNotIn("Remove from This Row", self.texts("#options .opt"), "nothing to remove from other rows")
 
@@ -2342,25 +2352,26 @@ class UiTest(UiBase):
                        timeout=15, msg="the pictures once the server answers")
 
     def test_menu_key_puts_it_on_my_list(self):
-        self.go_to_row("latest0")
-        self.b.key("ArrowRight")
+        self.mock.lib.userdata["m2"].update(PlaybackPositionTicks=5 * TICKS, LastPlayedDate="2026-01-02T00:00:00.0000000Z")
+        self.b.js("forgetHome(); render({ name: 'home', args: {} })")
+        self.b.wait_js("current.name === 'home' && $('[data-k=\"resume-0\"]')?.textContent.includes('Movie 2')", msg="movie 2 begun")
+        self.go_to_row("resume")
         self.b.key("Enter", hold_ms=900)  # the options: My List first
-        self.assertEqual(self.texts("#options .opt"), ["Add to My List", "Mark as Watched", "Find Subtitles", "Settings", "Using Matinee",
-                                                       "Main Menu"])
+        self.assertEqual(self.texts("#options .opt")[0], "Add to My List")
         self.assertEqual(self.b.js("$('#options h2').textContent"), "Movie 2")
         self.b.key("Enter")
         wait_for(lambda: "m2" in self.mock.lib.favorites, msg="on My List")
-        self.b.wait_js("document.querySelector('[data-k=\"latest0-1\"] .fav')", msg="a heart on the tile")
+        self.b.wait_js("document.querySelector('[data-k=\"resume-0\"] .fav')", msg="a heart on the tile")
         self.b.wait_js("[...document.querySelectorAll('.row h2')].some((h) => h.textContent === 'My List')", msg="a row for it")
         self.assertFalse(self.mock.lib.userdata["m2"]["Played"], "not marked watched")
-        self.b.js("focusEl(document.querySelector('[data-k=\"latest0-1\"]'))")
+        self.b.js("focusEl(document.querySelector('[data-k=\"fav-0\"]'))")
         self.b.key("Enter", hold_ms=900)
         self.assertEqual(self.texts("#options .opt")[0], "Remove from My List")
         self.b.key("Enter")
         wait_for(lambda: "m2" not in self.mock.lib.favorites, msg="off it again")
 
     def test_options_lead_to_the_settings_and_close_with_back(self):
-        self.go_to_row("latest0")
+        self.list_row()
         start = self.focus()
         self.b.key("Enter", hold_ms=900)
         self.b.wait_js("!$('#options').hidden", msg="options open")
@@ -2385,7 +2396,7 @@ class UiTest(UiBase):
         self.b.wait_js("$('[data-k=favorite]')?.textContent.trim() === 'In My List'", msg="the button says so")
 
     def test_watched_button_on_detail_page(self):
-        self.go_to_row("latest0")
+        self.list_row()
         self.b.key("ArrowRight")
         self.b.key("Enter")
         self.b.wait_js("current.name === 'item'")
@@ -2397,7 +2408,7 @@ class UiTest(UiBase):
 
     def test_mark_whole_show_watched(self):
         self.mock.lib.set_played("e11", False)  # nothing seen yet: a plain toggle
-        self.go_to_row("latest1")
+        self.list_row("s1")
         self.b.key("Enter")
         self.b.wait_js("document.querySelectorAll('#episodes .card').length === 4")
         self.b.js("focusEl($('[data-k=watched]'))")
@@ -2420,7 +2431,7 @@ class UiTest(UiBase):
         self.b.wait_js("document.activeElement.textContent.trim() === 'Mark as Watched'", msg="a plain toggle again, focus kept")
 
     def test_menu_key_marks_begun_show_unwatched(self):
-        self.go_to_row("latest1")  # the show, with S1E1 watched
+        self.list_row("s1")  # the show, with S1E1 watched
         self.b.key("Enter", hold_ms=900)
         self.assertEqual(self.texts("#options .opt")[1:3], ["Mark as Watched", "Mark as Unwatched"])
         self.b.key("ArrowDown")
@@ -2431,7 +2442,7 @@ class UiTest(UiBase):
         self.assertNotIn("Mark as Unwatched", self.texts("#options .opt"), "nothing seen any more")
 
     def test_mark_begun_show_all_unwatched(self):
-        self.go_to_row("latest1")
+        self.list_row("s1")
         self.b.key("Enter")
         self.b.wait_js("document.querySelectorAll('#episodes .card').length === 4")
         self.b.key("ArrowRight")
@@ -2539,7 +2550,7 @@ class UiTest(UiBase):
     def test_back_home_at_once_then_what_changed(self):
         """Back to home shows the page kept from before at once, without waiting for the server; what changed on the
         server meanwhile comes in afterwards where the page stands, and nothing moves when nothing changed."""
-        self.go_to_row("latest0")
+        self.list_row()
         self.b.key("ArrowRight")
         before = self.focus()
         self.b.key("Enter")
@@ -2567,14 +2578,14 @@ class UiTest(UiBase):
             self.mock.views_delay = 0
 
     def test_no_refresh_while_navigating(self):
-        self.go_to_row("latest0")
+        self.list_row()
         self.b.key("ArrowRight")
         self.b.js("document.querySelector('.home').dataset.marker = 'old'")
         self.mock.change_played("m9", True)
         time.sleep(1.5)
         self.assertEqual(self.b.js("document.querySelector('.home').dataset.marker"), "old", "no reload mid-navigation")
         self.b.wait_js("!document.querySelector('.home').dataset.marker", timeout=8, msg="reloaded afterwards")
-        self.assertEqual(self.focus(), "latest0-1", "focus kept after the reload")
+        self.assertEqual(self.focus(), "fav-1", "focus kept after the reload")
 
 
 @unittest.skipUnless(HAVE_CHROMIUM and HAVE_MPV and HAVE_FFMPEG, "needs chromium, mpv and ffmpeg")
@@ -2582,7 +2593,7 @@ class UiPlaybackTest(UiBase):
     with_player = True
 
     def test_play_key_starts_and_ui_reloads_afterwards(self):
-        self.go_to_row("latest0")
+        self.list_row()
         self.b.key("ArrowRight")
         self.b.key("ArrowRight")  # movie 3
         self.b.js("document.querySelector('.home').dataset.marker = 'old'")
@@ -2595,7 +2606,7 @@ class UiPlaybackTest(UiBase):
         wait_for(lambda: self.mock.lib.userdata["m3"]["Played"], timeout=15, msg="watched to the end")
         self.b.wait_js("!document.querySelector('.home').dataset.marker", timeout=8, msg="reloaded after playback")
         self.assertFalse(self.b.js("$('#curtain').classList.contains('on')"), "and comes out of it again")
-        self.b.wait_js("document.querySelector('[data-k=\"latest0-2\"] .watched')", msg="check mark on movie 3")
+        self.b.wait_js("document.querySelector('[data-k=\"fav-2\"] .watched')", msg="check mark on movie 3")
 
 
 @unittest.skipUnless(HAVE_CHROMIUM, "needs chromium")
@@ -2994,9 +3005,28 @@ class UiBooksTest(UiBase):
         self.b.js("musicState.queue[0].book = 'bk10'; navigate('books')")
         self.b.wait_js("current.name === 'books' && $('[data-k=bsec-0]')?.textContent.trim() === 'Now Playing'", msg="a book: first")
 
+    def test_a_single_library_is_the_start(self):
+        self.abs.libraries = self.abs.libraries[:1]
+        self.addCleanup(setattr, self.abs, "libraries", [{"id": "lib1", "name": "Stories", "mediaType": "book"},
+                                                         {"id": "lib2", "name": "Radio Plays", "mediaType": "book"}])
+        self.b.js("navigate('books')")
+        self.b.wait_js("current.name === 'books' && document.querySelector('.music-home .grid .card')", msg="its books")
+        self.assertFalse(self.b.js("!!$('[data-k^=bsec-]')"), "no button for the one library")
+        self.assertEqual(self.texts(".music-home .row h2"), ["Continue Listening", "Stories"])
+        self.assertEqual(self.texts(".music-home .grid .card .label"), ["Folge 1: The First", "Folge 2: The Second", "Folge 10: The Tenth"],
+                         "all of them, in their order")
+        self.b.js("focusEl($('.music-home .grid .card'))")
+        self.b.key("ArrowRight")
+        self.b.key("Enter")
+        self.b.wait_js("current.name === 'book' && document.querySelector('.music-detail h1')", msg="the book")
+        self.assertEqual(self.b.js("$('.music-detail h1').textContent"), "Folge 2: The Second")
+        self.b.key("Escape")
+        self.b.wait_js("current.name === 'books' && document.activeElement?.closest('.grid')", msg="back on the grid")
+
     def test_books_library_and_a_book(self):
         self.open_books()
-        self.assertEqual(self.texts(".music-home .row h2"), ["Continue Listening", "New in Stories"], "the libraries as buttons, without a heading")
+        self.assertEqual(self.texts(".music-home .row h2"), ["Continue Listening", "New in Stories", "New in Radio Plays"],
+                         "the libraries as buttons, without a heading")
         self.assertEqual(self.texts('[data-k^="listen-"] .label'), ["Folge 10: The Tenth"])
         self.assertTrue(self.b.js("!!$('[data-k=\"listen-0\"] .progress')"), "how far it was heard")
         self.assertEqual(self.focus(), "bsec-0")
@@ -3686,7 +3716,7 @@ class UiGermanTest(UiBase):
     language = "de"
 
     def test_german_labels(self):
-        self.assertEqual(self.texts(".row h2"), ["Weiterschauen", "Neu: Filme", "Neu: Serien"])
+        self.assertEqual(self.texts(".row h2"), ["Weiterschauen"])
         self.assertEqual(self.b.js("$('[data-k=tab-search]').getAttribute('aria-label')"), "Suche")
         self.go_to_row("resume")
         self.b.key("Enter")
@@ -3777,7 +3807,7 @@ class UiSignedOutTest(UiBase):
     def test_signed_out_while_running(self):
         """Signed out by the server on a title's page: the sign-in in its place, then that page again, and Back goes
         where it went before (the page loaded anew for it, and the way back was gone)."""
-        self.go_to_row("latest0")
+        self.list_row()
         self.b.key("ArrowRight")
         before = self.focus()
         self.b.key("Enter")
@@ -3959,7 +3989,7 @@ class UiNetworkTest(UiBase):
         self.assertNotIn("Office", json.loads(self.nm_state.read_text())["known"])
 
     def test_the_sign_in_offers_the_servers_found(self):
-        self.go_to_row("latest0")
+        self.list_row()
         self.b.key("Enter")
         self.b.wait_js("current.name === 'item'", msg="a title's page")
         self.mock.token = "revoked-and-replaced"  # signed out by the server: the sign-in in its place
@@ -4092,7 +4122,7 @@ class UiStartupTest(unittest.TestCase):
             browser.key("ArrowDown")
             self.assertEqual(browser.js("document.activeElement?.dataset.k"), "jf-signin")
             browser.key("Enter")
-            browser.wait_js("current.name === 'home' && document.querySelector('.rows .card, .row .card')", msg="Jellyfin's start")
+            browser.wait_js("current.name === 'home' && document.querySelector('[data-k^=\"libs-\"]')", msg="Jellyfin's start")
             self.assertEqual(backend.request("/session")[1]["userId"], "u1")
         finally:
             browser.close()
@@ -4321,10 +4351,36 @@ class UiPodcastsTest(UiBase):
         self.b.key("Enter")
         wait_for(lambda: self.backend.request("/hidden")[1]["episodes"] == [], msg="put back")
 
+    def test_discover_the_most_popular(self):
+        pods = list(self.pf.podcasts)
+        self.addCleanup(lambda: (setattr(self.pf, "podcasts", pods), self.pf.followed.clear()))
+        self.pf.charts["us"] = [222, 111]
+        self.b.js("navigate('podcasts')")
+        self.b.wait_js("current.name === 'podcasts' && $('[data-k=pcat-discover]')", msg="the podcasts' start")
+        self.b.js("focusEl($('[data-k=pcat-discover]'))")
+        self.b.key("Enter")
+        self.b.wait_js("current.name === 'podcharts' && $('.grid .card')", msg="the charts")
+        self.assertEqual(self.texts(".bar .chip"), ["English"], "Matinee speaking English: the English ones alone")
+        self.assertEqual(self.texts(".grid .card .label"), ["Zeitgeist Weekly", "Zeitfragen"], "the most popular first")
+        self.assertTrue(self.b.js("!!$('[data-k=chart-1] .watched')"), "one followed already: a check mark")
+        self.assertEqual(self.focus(), "chart-0")
+        self.b.key("Enter")
+        self.b.wait_js("!$('#options').hidden", msg="asked first")
+        self.assertEqual(self.texts("#options .opt"), ["Follow", "Cancel"])
+        self.b.key("Enter")
+        self.b.wait_js("current.name === 'podcast'", msg="its page, followed")
+        self.assertEqual(self.pf.followed, [222])
+        self.b.key("Escape")
+        self.b.wait_js("current.name === 'podcharts' && $('[data-k=chart-0] .watched')", msg="back: followed now")
+        self.b.key("Enter")
+        self.b.wait_js("current.name === 'podcast'", msg="a followed one opens its page")
+        self.assertEqual(self.b.js("chartCountries('de').map((c) => chartLanguage(c, 'de'))"), ["Deutsch", "Englisch"],
+                         "in German: the German ones, then the English")
+
     def test_categories(self):
         self.b.js("navigate('podcasts')")
         self.b.wait_js("current.name === 'podcasts' && $('.music-home .card')", msg="the podcasts' start")
-        self.assertEqual(self.texts(".music-home .libs .chip"), ["All Podcasts"], "the categories on its page, as a library's genres")
+        self.assertEqual(self.texts(".music-home .libs .chip"), ["All Podcasts", "Discover"], "the categories on its page, as a library's genres")
         self.b.js("focusEl($('[data-k=pcat-all]'))")
         self.b.key("Enter")
         self.b.wait_js("current.name === 'podcat' && $('.grid .card')", msg="all podcasts")
@@ -4532,6 +4588,7 @@ class UiFocusTest(UiBase):
         ("audiobook", "navigate('book', { id: 'bk1' })", "current.name === 'book' && $('#view .f')"),
         ("podcast", "navigate('podcast', { id: 'p1' })", "current.name === 'podcast' && $('[data-k^=ep-]')"),
         ("podcasts of a kind", "navigate('podcat', { cat: '' })", "current.name === 'podcat' && $('#view .f')"),
+        ("popular podcasts", "navigate('podcharts', {})", "current.name === 'podcharts' && $('#view .card')"),
         ("legal", "navigate('legal')", "current.name === 'legal' && $('#view .f')"),
         ("status", "navigate('diagnose')", "current.name === 'diagnose' && $('#view .f')"),
         ("support", "navigate('support')", "current.name === 'support' && $('#view .f')"),
@@ -4585,7 +4642,7 @@ class UiFocusTest(UiBase):
              "support", "share", "person", "allmore", "ownchannels", "ownguide", "svcfield", "choose", "libcheck",
              "bluetooth", "wifi", "hdmi", "goto", "season", "watchedmenu", "libopt", "sublangopt", "simple", "overview",
              "volumeopen", "malbum", "martist", "mplaylist", "msection", "albumsort", "toartist", "bbook", "blib",
-             "ppodcast", "pcat", "wxplace"}
+             "ppodcast", "pcat", "pdiscover", "pchart", "wxplace"}
 
     def test_ok_and_back_on_every_page(self):
         """OK on each thing of every page (two of a kind: one tile of a row stands for the rest), then Back: back on the

@@ -130,6 +130,25 @@ class PodfetchSessionTest(unittest.TestCase):
         self.assertEqual(self.b.request("/pf/follow", {"id": 999})[0], 503, "Podfetch could not add it")
         self.assertEqual(self.pf.followed, [222])
 
+    def test_charts_to_follow(self):
+        b = Backend(self.mock.url, env={"KINO_CHARTS": self.pf.url, "KINO_LOOKUP": self.pf.url}).start()
+        self.addCleanup(b.stop)
+        sign_in(b, self.pf)
+        code, r = b.request("/pf/charts?country=de")
+        self.assertEqual(code, 200)
+        self.assertEqual([(p["id"], p["name"], p["following"], p.get("pf")) for p in r["podcasts"]],
+                         [(222, "Zeitgeist Weekly", False, None), (111, "Zeitfragen", True, "p1")],
+                         "in the charts' order, one the directory no longer has left out, the one followed with its id")
+        self.assertEqual(r["podcasts"][0]["art"], "", "only pictures over https")
+        self.assertEqual([p["id"] for p in b.request("/pf/charts?country=us")[1]["podcasts"]], [111])
+        for bad in ("xx", "", "../de"):
+            self.assertEqual(b.request(f"/pf/charts?country={bad}")[0], 400, bad)
+        self.pf.charts_down = True
+        self.assertEqual(b.request("/pf/charts?country=de")[0], 200, "kept for a while")
+        self.assertEqual(b.request("/pf/charts?country=fr"), (503, {"error": "charts_unreachable"}))
+        self.assertEqual(b.request("/pf/follow", {"id": 222})[0], 200)
+        self.assertEqual(b.request("/pf/charts?country=de")[1]["podcasts"][0]["following"], True, "followed now")
+
     def test_unfollow(self):
         sign_in(self.b, self.pf)
         self.assertEqual(self.b.request("/pf/unfollow", {"id": "p2"})[0], 200)

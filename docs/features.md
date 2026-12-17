@@ -4,7 +4,7 @@
 
 - **Main menu:** a dock of tiles (Up Next, Movies & Shows, Music, Audiobooks, Search, Settings, and
   Podcasts once a Podfetch is set up). Above it, the shelf shows what the focused tile holds: Jellyfin what is being
-  watched (otherwise what is new), Navidrome the albums played last, Audiobookshelf the books begun (otherwise what is
+  watched (nothing otherwise), Navidrome the albums played last, Audiobookshelf the books begun (otherwise what is
   new), Podfetch the episodes begun (otherwise the newest). Up goes into the shelf, OK opens or plays, Back comes back.
   Each shelf shows what it showed last at once (Matinee switched on, the servers not answering yet) and swaps in theirs
   as soon as they answer; kept per Jellyfin user, forgotten on signing out, another account or language.
@@ -107,6 +107,8 @@ Without one the settings say so and there are no tiles.
 
 ## Movies and shows (Jellyfin)
 
+- **Home screen:** the libraries as buttons, then what is begun and My List. What came in lately is in a library,
+  sorted by "Recently Added".
 - **Libraries:** sort (A–Z, recently added, release year, rating), show unwatched only, filter by genre. The choice is
   kept when you come back.
 - **Collections:** their own library. A collection shows its movies in release order and plays the first unwatched one.
@@ -216,8 +218,9 @@ Jellyfin's library settings, put TheMovieDb above TheTVDB for films.
 
 ## Audiobooks (Audiobookshelf)
 
-- **Browsing:** the libraries, the books begun ("Continue Listening") and what is new in each. A library lists its
-  episodes in their order ("Part 2" before "Part 10"). A book's page shows who wrote and reads it, how much is left,
+- **Browsing:** the libraries, the books begun ("Continue Listening") and what is new in each. With a single library,
+  its books stand on the start itself, below Continue Listening. A library lists its episodes in their order ("Part 2"
+  before "Part 10"). A book's page shows who wrote and reads it, how much is left,
   and its chapters. The search finds books by their title, their author ("Orwell" finds 1984) and their series.
 - **Listening:** a book plays in the background like music. "Now Playing" lists its chapters (OK goes to one); the
   buttons and the remote's fast forward and rewind go 30 seconds ahead and back; up and down go to the chapter before
@@ -254,6 +257,11 @@ in the settings shows how many there are, their size and what is left free.
   page shows who makes it, its categories and its episodes, the newest first, with the day each came out and how much is
   left; one heard to the end is dimmed. The search (top left) finds podcasts by name or maker, and the newest episodes
   by title.
+- **Discover:** the button beside All Podcasts shows the 100 most popular podcasts of Apple's podcast directory, the
+  ones of Matinee's language (German, French, Spanish or Dutch) and the English ones (the American charts), each behind
+  its own button above the grid, to look through without a search term. OK on one follows it, as one found in the search; one
+  followed already has a ✓ and opens its page. The charts are asked for at Apple (no account, nothing about the
+  person), at most every 6 hours.
 - **An episode's options** (OK held): Go to Show, Mark as Heard, Mark as Not Heard (a begun
   one has both), Start Over; on the tiles, in a show's list of episodes and on the player's bar while one plays.
 - **Listening:** an episode plays like an audiobook: in the background, 30 seconds back and ahead, the speed button,

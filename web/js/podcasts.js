@@ -4,8 +4,8 @@
 
 /* ---------- Podcasts (Podfetch) ---------- */
 
-const POD_VIEWS = new Set(["podcasts", "podcast", "podsearch", "podcat"]);
-const POD_ACTIONS = new Set(["ppodcast", "pplay", "pcat", "punfollow", "pfollow"]);
+const POD_VIEWS = new Set(["podcasts", "podcast", "podsearch", "podcat", "podcharts"]);
+const POD_ACTIONS = new Set(["ppodcast", "pplay", "pcat", "punfollow", "pfollow", "pdiscover", "pchart"]);
 let pfState = null;
 // whether there is a Podfetch (the menu shows its tile then) and whether it lets Matinee in
 async function podSession(fresh = false) {
@@ -100,7 +100,9 @@ Object.assign(views, {
     const podcasts = byHeard(all, recent.heard);
     // at the top, as the libraries on Jellyfin's start: all podcasts; their categories on that page, as a library's genres
     const allChip = podcasts.length ? { Name: t("allPodcasts"), icon: "PodcastList" } : null;
-    let html = allChip ? libChips([libChip(allChip, "pcat-all", "pcat")]) : "";
+    // then the most popular podcasts, to find new ones without a word to search for
+    let html = libChips([...(allChip ? [libChip(allChip, "pcat-all", "pcat")] : []),
+      libChip({ Name: t("pfDiscover"), icon: "Discover" }, "pcat-discover", "pdiscover")]);
     html += episodeRow(t("continueListening"), recent.begun, "listen", true);
     html += episodeRow(t("newEpisodes"), recent.latest.slice(0, 30), "newep");
     html += podcasts.length ? `<section class="row"><h2>${t("podcasts")}</h2><div class="strip">${podcasts.map((p, i) => podcastCard(p, `pod-${i}`)).join("")}</div></section>`
@@ -128,6 +130,22 @@ Object.assign(views, {
     // in the order of their names, to be found; the focus on the one heard last (else the first), not on the bar
     const last = shown.find((p) => p.id === heard[0]) ?? shown.find((p) => heard.includes(p.id));
     (view.querySelector(`.grid [data-k="pod-${CSS.escape(last?.id ?? "")}"]`) ?? view.querySelector(".grid .card"))?.setAttribute("data-autofocus", "");
+  },
+
+  // The most popular podcasts (the podcast directory's charts) of the language Matinee speaks and of English, one at a
+  // time, its buttons above the grid as a library's genres: OK follows one, or opens one followed already (✓)
+  async podcharts({ country = "" }) {
+    const list = chartCountries();
+    if (!list.includes(country)) country = list[0];
+    const r = await fetch(`/pf/charts?country=${country}`).catch(() => null);
+    const data = await r?.json().catch(() => ({}));
+    const chip = (c, i) => `<div class="chip f${c === country ? " sel" : ""}" tabindex="-1" data-k="pch-${i}" data-action="pchart" data-country="${c}">${esc(chartLanguage(c))}</div>`;
+    const bar = `<section class="row bar"><div class="strip">${list.map(chip).join("")}</div></section>`;
+    const pods = r?.ok ? data.podcasts ?? [] : [];
+    const grid = !r?.ok ? `<div class="hint">${t(`err_${data?.error || "charts_unreachable"}`)}</div>`
+      : pods.length ? `<div class="grid library-grid">${pods.map(chartCard).join("")}</div>` : `<div class="hint">${t("nothingFound")}</div>`;
+    view.innerHTML = `<div class="grid-page">${kicker(partName("podcasts"))}<h1>${t("pfDiscover")}</h1>${bar}${grid}</div>`;
+    view.querySelector(".grid .card")?.setAttribute("data-autofocus", "");
   },
 
   async podsearch({ q = "" }) {
@@ -196,6 +214,20 @@ async function runPodSearch(q) {
 }
 let podFindTimer;
 
+// The charts: those of the language Matinee speaks (where the directory has its own), then the American ones for English
+const CHART_OF_LANG = { de: "de", fr: "fr", es: "es", nl: "nl" };
+const chartCountries = (lang = LANG) => [...(CHART_OF_LANG[lang] ? [CHART_OF_LANG[lang]] : []), "us"];
+function chartLanguage(country, lang = LANG) {
+  const name = new Intl.DisplayNames([lang], { type: "language" }).of(country === "us" ? "en" : country) ?? country;
+  return name.charAt(0).toLocaleUpperCase(lang) + name.slice(1);
+}
+// one followed already: its page (its id in Podfetch), with a check mark; else following it
+const chartCard = (p, i) => (p.following && p.pf
+  ? tile({ item: { id: p.pf, name: p.name }, key: `chart-${i}`, action: "ppodcast", shape: "sq",
+    art: cardImg(p.art, p.name) + `<div class="watched">✓</div>`, label: p.name, sub: p.author || null })
+  : tile({ item: { ...p, kind: "newpodcast" }, key: `chart-${i}`, action: "pfollow", shape: "sq", art: cardImg(p.art, p.name),
+    label: p.name, sub: p.author || p.genre || null }));
+
 // Follow a podcast found in the podcast directory, asked first; Podfetch adds it and fetches its episodes, its page opens
 function podFollow(el, p) {
   const run = async () => {
@@ -216,6 +248,11 @@ async function podAction(a, el, it) {
   else if (a === "pplay") podPlay(el.dataset.id ?? it.id, el.dataset.at != null ? Number(el.dataset.at) : undefined);
   else if (a === "punfollow") podUnfollow(el);
   else if (a === "pfollow") podFollow(el, it);
+  else if (a === "pdiscover") navigate("podcharts", {});
+  else if (a === "pchart") {
+    current.args = { ...current.args, country: el.dataset.country };
+    render(current, el.dataset.k);
+  }
   else if (a === "pcat") {
     const cat = el.dataset.cat ?? it?.cat ?? "";
     if (current.name !== "podcat") return navigate("podcat", { cat });

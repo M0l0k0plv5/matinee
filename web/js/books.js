@@ -165,17 +165,23 @@ Object.assign(views, {
     if (!s.ready) return serviceSignIn("audiobookshelf", s.configured ? s.error || "abs_unreachable" : "abs_not_configured");
     const [libs, begun] = await Promise.all([abs("/api/libraries").then((r) => (r.libraries ?? []).map((l) => ({ ...l, name: libName(l.name, "books") }))),
       abs("/api/me/items-in-progress").then((r) => books(r.libraryItems ?? [])), loadBookProgress(), loadHidden()]);
-    const latest = await Promise.all(libs.map((l) =>
-      abs(`/api/libraries/${l.id}/items?limit=20&sort=addedAt&desc=1&minified=1`).then((r) => books(r.results ?? []))));
+    // one library only: its books are the start, all of them, rather than a button to it and its newest
+    const one = libs.length === 1 ? libs[0] : null;
+    const latest = await Promise.all(libs.map((l) => one
+      ? abs(`/api/libraries/${l.id}/items?minified=1&limit=5000`).then((r) => sortBooks(books(r.results ?? [])))
+      : abs(`/api/libraries/${l.id}/items?limit=20&sort=addedAt&desc=1&minified=1`).then((r) => books(r.results ?? []))));
     // a book playing leads the way back to it; music has its own tab at the top and its own start
     const playing = musicState.active && musicState.queue?.[musicState.index];
     const tiles = [...(playing?.book ? [[{ Id: "nowplaying", Name: t("nowPlaying"), Type: "NowPlaying" },
         "msection"]] : []),
-      ...libs.map((l, i) => [{ Id: l.id, Name: l.name, Type: "Books", icon: "Book",
-          wall: latest[i].filter((b) => b.cover).map((b) => bookCover(b, tileWidth(0.1))) }, "blib"])];
+      ...(one ? [] : libs.map((l, i) => [{ Id: l.id, Name: l.name, Type: "Books", icon: "Book",
+          wall: latest[i].filter((b) => b.cover).map((b) => bookCover(b, tileWidth(0.1))) }, "blib"]))];
     let html = tiles.length ? libChips(tiles.map(([x, action], i) => libChip(x, `bsec-${i}`, action))) : "";
     html += bookRow(t("continueListening"), begun.filter(showBook), "listen", true);
-    libs.forEach((l, i) => { html += bookRow(t("newIn", { name: l.name }), latest[i], `new${i}`); });
+    if (one) {
+      html += latest[0].length ? `${rowStart()}<h2>${esc(one.name)}</h2><div class="grid">${latest[0].map((b) => bookCard(b, `book-${b.id}`)).join("")}</div></section>`
+        : `<div class="hint row-hint">${t("nothingFound")}</div>`;
+    } else libs.forEach((l, i) => { html += bookRow(t("newIn", { name: l.name }), latest[i], `new${i}`); });
     view.innerHTML = `${await tabBar("books")}<div id="stage-art" class="beside"></div><div class="home music-home"><section class="hero" id="hero">${chipHero(tiles[0]?.[0] ?? { Name: partName("books") })}</section><div class="rows"><div class="rows-track">${html}</div></div></div>`;
     view.dataset.plainHero = "1";
     const first = begun[0] ?? latest.flat()[0];

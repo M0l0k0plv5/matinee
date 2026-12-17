@@ -59,6 +59,10 @@ class MockPodfetch:
                          "feedUrl": "https://feeds.example/p3.xml", "artworkUrl600": "http://insecure.example/222.jpg",
                          "primaryGenreName": "Society & Culture", "trackCount": 9}]
         self.followed = []   # directory ids Matinee followed
+        # the directory's charts by country (ids, the most popular first; 333 is one the directory has no more), and
+        # whether they can be reached; served by this same server (KINO_CHARTS, KINO_LOOKUP)
+        self.charts = {"de": [222, 333, 111], "us": [111]}
+        self.charts_down = False
         # its own settings (only those Matinee reads), and the episodes it was asked to download again
         self.settings = {"id": "1", "autoDownload": True, "autoCleanup": True, "autoCleanupDays": 30, "podcastPrefill": 5}
         self.downloads = []
@@ -145,6 +149,15 @@ class MockPfHandler(BaseHTTPRequestHandler):
                 m.streamed.append(p.rsplit("/", 1)[1][:-4])
                 return self.audio()
             return self.reply(b"Not Found", 404, "text/plain")
+        found = re.fullmatch(r"/api/v2/(\w+)/podcasts/top/100/podcasts.json", p)
+        if found or p == "/lookup":  # Apple's charts and its directory's lookup, as they answer anyone
+            if m.charts_down:
+                return self.reply(b"Service Unavailable", 503, "text/plain")
+            if found:
+                return self.reply({"feed": {"results": [{"id": str(i), "kind": "podcasts"} for i in m.charts.get(found.group(1), [])]}})
+            ids = {int(x) for x in q.get("id", "").split(",") if x.isdigit()}
+            hits = [r for r in m.catalog if r["collectionId"] in ids]
+            return self.reply({"resultCount": len(hits), "results": hits[::-1]})  # in no order of its own
         if not p.startswith("/api/v1/"):
             return self.reply(b"Not Found", 404, "text/plain")
         if p == "/api/v1/sys/config":  # as Podfetch answers anyone (Sign In Everywhere looks for it)

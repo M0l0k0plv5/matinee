@@ -33,6 +33,11 @@ class MockAudiobookshelf:
         self.audio_path = audio_path
         self.books = [book("bk2", "Folge 2: The Second", 1, 3), book("bk10", "Folge 10: The Tenth", 2, 1),
                       book("bk1", "Folge 1: The First", 1, 2), {**book("bk3", "Folge 3: Gone", 1, 4), "isMissing": True}]
+        # two, the second with a book of its own: one alone is shown as the start of the audiobooks (see test_ui's books
+        # tests)
+        self.libraries = [{"id": "lib1", "name": "Stories", "mediaType": "book"},
+                          {"id": "lib2", "name": "Radio Plays", "mediaType": "book"}]
+        self.other_books = [book("bk20", "A Radio Play", 1, 2)]  # the second library's
         self.progress = {}    # item id → {"currentTime", "duration", "progress", "isFinished"}
         self.accounts = {}    # another person's user name → password: their token "token-<name>" from /login
         self.sessions = {}    # session id → item id
@@ -61,7 +66,7 @@ class MockAudiobookshelf:
         self.httpd.server_close()
 
     def item(self, item_id):
-        return next((b for b in self.books if b["id"] == item_id), None)
+        return next((b for b in self.books + self.other_books if b["id"] == item_id), None)
 
     def begun(self):
         return [b for b in self.books if self.progress.get(b["id"], {}).get("currentTime", 0) > 0
@@ -117,7 +122,11 @@ class MockAbsHandler(BaseHTTPRequestHandler):
             return self.reply(b"Unauthorized", 401, "text/plain")
         parts = p.strip("/").split("/")
         if method == "GET" and p == "/api/libraries":
-            return self.reply({"libraries": [{"id": "lib1", "name": "Stories", "mediaType": "book"}]})
+            return self.reply({"libraries": m.libraries})
+        if method == "GET" and len(parts) == 4 and parts[:2] == ["api", "libraries"] and parts[2] != "lib1" \
+                and parts[3] in ("items", "search"):  # the second one: its own book, found by no search
+            mine = m.other_books if parts[2] == "lib2" else []
+            return self.reply({"results": mine, "total": len(mine)} if parts[3] == "items" else {"book": [], "authors": [], "series": []})
         if method == "GET" and p == "/api/libraries/lib1/items":
             items = sorted(m.books, key=lambda b: b["addedAt"], reverse=q.get("desc") == "1") \
                 if q.get("sort") == "addedAt" else list(m.books)

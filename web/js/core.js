@@ -251,6 +251,8 @@ const ICON_SHUFFLE = '<svg viewBox="0 0 24 24"><path d="M14 4h6v6l-2.3-2.3-3.6 3
 const ICON_PAUSE = '<svg viewBox="0 0 24 24"><path d="M7 4h3.5v16H7zm6.5 0H17v16h-3.5z"/></svg>';
 const ICON_PREV = '<svg viewBox="0 0 24 24"><path d="M6 5h2v14H6zm3.5 7L19 5.5v13z"/></svg>';
 const ICON_NEXT = '<svg viewBox="0 0 24 24"><path d="M16 5h2v14h-2zM5 5.5l9.5 6.5L5 18.5z"/></svg>';
+// Material's "explore": a compass, for discovering podcasts
+const ICON_EXPLORE = '<svg viewBox="0 0 24 24"><path d="M12 10.9c-.61 0-1.1.49-1.1 1.1s.49 1.1 1.1 1.1c.61 0 1.1-.49 1.1-1.1s-.49-1.1-1.1-1.1zM12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm2.19 12.19L6 18l3.81-8.19L18 6l-3.81 8.19z"/></svg>';
 const ICON_STAR = '<svg viewBox="0 0 24 24"><path d="m12 2.5 2.9 6.2 6.8.7-5.1 4.6 1.4 6.7L12 17.3l-5.9 3.4 1.4-6.7-5.1-4.6 6.8-.7z"/></svg>';
 const ICON_STAR_OPEN = '<svg viewBox="0 0 24 24"><path d="m12 2.5 2.9 6.2 6.8.7-5.1 4.6 1.4 6.7L12 17.3l-5.9 3.4 1.4-6.7-5.1-4.6 6.8-.7zm0 4.8-1.6 3.4-3.7.4 2.8 2.5-.8 3.7 3.3-1.9 3.3 1.9-.8-3.7 2.8-2.5-3.7-.4z"/></svg>';
 const ICON_RADIO = '<svg viewBox="0 0 24 24"><path d="M4 8h16a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2v-9a2 2 0 0 1 2-2zm3 3a3.5 3.5 0 1 0 0 7 3.5 3.5 0 0 0 0-7zm7 1v2h5v-2zm0 3.5v2h5v-2zM5.6 7 17.4 2.4l.7 1.9L10.9 7z"/></svg>';

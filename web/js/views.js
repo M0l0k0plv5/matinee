@@ -129,10 +129,10 @@ async function shelfData(id) {
     const items = await continueWatching(jfJson, s.userId, SHELF_SIZE);
     if (items.length) data = { kind: "jf", title: t("continueWatching"), items, land: true, history: true };
     else {
-      const latest = await getJson(`/jf/Items?userId=${s.userId}&Recursive=true&IncludeItemTypes=Movie,Series`
-        + `&SortBy=DateCreated&SortOrder=Descending&Limit=${SHELF_SIZE}&${FIELDS}`);
-      if (latest?.Items?.length) data = { kind: "jf", title: t("recentlyAdded"), items: latest.Items, land: true }; // wide, as every shelf
-      else if (latest) data = { kind: "empty", hint: "libEmptyHint" }; // a new server, nothing found yet: what fills it
+      // nothing begun: no shelf (what came in lately is in a library, sorted so), but on a new server with nothing found
+      // yet what fills it
+      const any = await getJson(`/jf/Items?userId=${s.userId}&Recursive=true&IncludeItemTypes=Movie,Series&Limit=1`);
+      if (any && !any.Items?.length) data = { kind: "empty", hint: "libEmptyHint" };
     }
   } else if (id === "music") {
     for (const [type, title] of [["recent", "recentlyPlayed"], ["newest", "recentlyAdded"]]) {
@@ -350,7 +350,7 @@ async function buildHome({ watching, favorites, media, latest, libraries, newest
   // what is begun, then the next episodes of the shows being watched: one row, no second one for them
   html += row(t("continueWatching"), watching, { land: true, prefix: "resume", history: true });
   html += row(t("myList"), favorites, { prefix: "fav" });
-  media.forEach((l, i) => (html += row(t("newIn", { name: l.Name }), latest[i], { prefix: `latest${i}` })));
+  // no rows of what was added lately: the libraries hold it, sorted by date if wished
   // nothing in it yet (a new server, its libraries still being scanned): what fills it, not a black page
   if (!watching.length && !favorites.length && !latest.some((l) => l?.length)) html += `<div class="hint row-hint">${t("libEmptyHint")}</div>`;
   // each library's newest picture: the settings' picture where nothing else gives one
@@ -593,6 +593,6 @@ const views = {
 const TILE_ICONS = { Search: ICON_SEARCH, Settings: ICON_SETTINGS, Jellyfin: ICON_JELLYFIN, Hdmi: ICON_HDMI, TV: ICON_TV,
   Music: ICON_MUSIC, Albums: ICON_ALBUM, Artists: ICON_ARTIST, Playlists: ICON_PLAYLIST, Shuffle: ICON_SHUFFLE,
   NowPlaying: ICON_PLAY, UpNext: ICON_PLAY, Favorites: ICON_STAR, Radio: ICON_RADIO, Books: ICON_BOOKS, Podcasts: ICON_PODCASTS, Guide: ICON_GUIDE,
-  Film: ICON_FILM, Collection: ICON_COLLECTION, Book: ICON_BOOK, PodcastList: ICON_PODCAST_LINE };
+  Film: ICON_FILM, Collection: ICON_COLLECTION, Book: ICON_BOOK, PodcastList: ICON_PODCAST_LINE, Discover: ICON_EXPLORE };
 const SORTS = [["SortName", "sortName"], ["DateCreated", "sortAdded"], ["PremiereDate", "sortYear"], ["CommunityRating", "sortRating"]];
 const LETTERS = [..."abcdefghijklmnopqrstuvwxyz0123456789"], MARKS = [...".,-'&!"]; // a row of marks below the digits

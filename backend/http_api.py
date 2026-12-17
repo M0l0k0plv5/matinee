@@ -37,7 +37,7 @@ from .forecast import find_places, place_name, weather
 from .tv import load_tv, tv_guide_grid, tv_live_channel, tv_now, tv_own, tv_remember_live
 from .syncing import sync
 from .services import (abs_book, ABS_PATHS, abs_request, abs_session, AbsError, absj, BOOK_SPEEDS, configure_service,
-    NavidromeError, nd, ND_METHODS, nd_request, nd_session, nd_station, pf_cover, pf_find, pf_follow, pf_heard,
+    NavidromeError, nd, ND_METHODS, nd_request, nd_session, nd_station, CHART_COUNTRIES, pf_charts, pf_cover, pf_find, pf_follow, pf_heard,
     PF_ID, pf_play, pf_podcast_page, pf_podcasts, pf_recent, pf_session, pf_unfollow, PfError, sign_in_everywhere)
 from .music_player import music
 from .system import note_active, tailscale_info, time_synced
@@ -757,6 +757,12 @@ class Handler(BaseHTTPRequestHandler):
                 term = urllib.parse.parse_qs(urllib.parse.urlsplit(self.path).query).get("q", [""])[0].strip()[:100]
                 return self.send(200, json.dumps({"podcasts": pf_find(term) if len(term) >= 2 else []}).encode(),
                                  "application/json", [("Cache-Control", "no-store")])
+            if path == "/charts":  # ?country=: the most popular podcasts there, to follow
+                country = urllib.parse.parse_qs(urllib.parse.urlsplit(self.path).query).get("country", [""])[0]
+                if country not in CHART_COUNTRIES:
+                    return self.send(400, b"{}")
+                return self.send(200, json.dumps({"podcasts": pf_charts(country)}).encode(), "application/json",
+                                 [("Cache-Control", "no-store")])
             if path == "/podcasts":
                 ctype, body = "application/json", json.dumps({"podcasts": pf_podcasts()}).encode()
             elif path == "/recent":
