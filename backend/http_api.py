@@ -843,5 +843,6 @@ def hdmi_state():
     return {"available": cec_there(), "inputs": hdmi_ok_inputs(conf.get("hdmi_inputs", [])) or []}
 
 
-# the last part: what Matinee Remote shows of the other servers, which needs all of the above (see core's end)
-from . import remote_shelf  # noqa: E402,F401
+# the last parts: what Matinee Remote shows of the other servers, and the messages to the phone, which need all of the
+# above (see core's end)
+from . import remote_shelf, alerts  # noqa: E402,F401

@@ -37,10 +37,10 @@ from .updates import restart_kino
 # freshly installed.
 DEVICE_KEYS = {"effects", "quality", "framerate", "display", "thin_client", "sleepend", "autooff", "autoupdate", "audiosync",
                "volume", "simple", "textsize", "size", "device_name", "updatecheck", "hdmi_inputs", "welcomed", "maxage",
-               "phoneremote", "podstore", "bookstore", "quiet"}
+               "phoneremote", "podstore", "bookstore", "quiet", "alert_url"}
 # the next person most likely speaks the language too; they go through the first start's steps again (their Jellyfin,
-# their remote)
-KEEP_SIGNED_OUT = (DEVICE_KEYS - {"welcomed"}) | {"language"}
+# their remote), and nobody is told any more how their device is doing
+KEEP_SIGNED_OUT = (DEVICE_KEYS - {"welcomed", "alert_url"}) | {"language"}
 ACCOUNT_FILES = {"tv": TV_FILE, "hidden": HIDDEN_FILE, "tracks": TRACKS_FILE,
                  "navidrome": CONF_DIR / "navidrome.json", "audiobookshelf": CONF_DIR / "audiobookshelf.json",
                  "podfetch": CONF_DIR / "podfetch.json", "early": EARLY_FILE}  # early: the films stopped early, the account's

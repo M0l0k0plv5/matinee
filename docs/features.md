@@ -61,6 +61,11 @@
   and whether it went well), the disk's free space and whether the clock is set. A dot for each: fine, to look at, or
   broken. The servers are asked at once, none holding the page up for more than a few seconds: handy beside the
   report to support.
+- **Messages to the phone:** for a TV in another household. With `alert_url` in `config.json` (a topic of
+  [ntfy](https://ntfy.sh/), whose app shows the messages on the phone, or an ntfy of one's own), Matinee tells when a
+  server needs a new sign-in or does not answer, an update failed or the disk is nearly full: once it has lasted some
+  20 minutes, and once more when it is over. A first message says that it works. Whoever knows the topic can read along, so
+  give it a long random name. A device that is off or does not start cannot tell so itself.
 - **When something does not answer** (Jellyfin, Navidrome, Audiobookshelf or Podfetch asleep or restarting), the page
   says so in plain words and tries again by itself every ten seconds; OK tries at once. A service set up before
   shows this, not its sign-in form.

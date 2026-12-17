@@ -92,7 +92,7 @@ run snapshots.txt snapper -c root list
 python3 - "$CONF" > "$OUT/config.txt" 2>&1 <<'PY'
 import json, os, re, sys
 conf = sys.argv[1]
-SECRET = re.compile(r"pass|token|secret|key|pin|salt|hash", re.I)
+SECRET = re.compile(r"pass|token|secret|key|pin|salt|hash|alert", re.I)  # alert_url: whoever knows it reads the messages
 
 def blank(v):
     if isinstance(v, dict):
