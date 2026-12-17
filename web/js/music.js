@@ -45,14 +45,15 @@ const musicRow = (title, items, kind, prefix, history = false) => !items?.length
 const musicGrid = (items, kind, prefix) => `<div class="grid">${items.map((x, i) => musicCard(x, kind, `${prefix}-${x.id ?? i}`)).join("")}</div>`;
 
 Object.assign(views, {
-  // Start of the music: what there is (and what is playing), then albums new, recent, often played, random
+  // Start of the music, as Jellyfin's: what there is (and what is playing), then what was played, the favorites (as My
+  // List), what is played often and albums at random; what came in lately is under Albums, sorted so
   async music() {
     const s = await musicSession(true);
     if (!s.ready) return serviceSignIn("navidrome", s.configured ? s.error || "nd_unreachable" : "nd_not_configured");
     const [lists, starred, playlists] = await Promise.all([
       Promise.all(["newest", "recent", "frequent", "random"].map((type) =>
         nd("getAlbumList2", { type, size: { random: 40, newest: 60 }[type] ?? 20 }).then((r) => r.albumList2.album ?? []))),
-      nd("getStarred2").then((r) => r.starred2).catch(() => ({})), // only for the pictures on the tiles
+      nd("getStarred2").then((r) => r.starred2).catch(() => ({})),
       nd("getPlaylists").then((r) => r.playlists.playlist ?? []).catch(() => []), loadHidden()]);
     lists[1] = lists[1].filter(showAlbum);
     lists[2] = lists[2].filter(showAlbum);
@@ -60,7 +61,7 @@ Object.assign(views, {
     const wallOf = (xs) => xs.map((x) => x.coverArt && cover(x.coverArt, tileWidth(0.1)));
     const sections = [
       ...(musicState.active ? [{ Id: "nowplaying", Name: t("nowPlaying"), Type: "NowPlaying" }] : []),
-      { Id: "albums", Name: t("albums"), Type: "Albums", wall: wallOf(lists[0]) },
+      { Id: "albums", Name: t("albums"), Type: "Albums", wall: wallOf(lists[0]) }, // the newest 60: the pictures of many
       { Id: "artists", Name: t("artists"), Type: "Artists",
         wall: wallOf([...lists[2], ...lists[1]]) },
       { Id: "favorites", Name: t("favorites"), Type: "Favorites",
@@ -69,8 +70,8 @@ Object.assign(views, {
       { Id: "radio", Name: t("radio"), Type: "Radio" },
       { Id: "shuffle", Name: t("shuffleAll"), Type: "Shuffle", wall: wallOf(lists[3]) }];
     let html = libChips(sections.map((x, i) => libChip(x, `msec-${i}`, "msection")));
-    html += musicRow(t("recentlyAdded"), lists[0].slice(0, 20), "album", "new"); // the 60 for the pictures of many
     html += musicRow(t("recentlyPlayed"), lists[1], "album", "recent", true);
+    html += musicRow(t("favorites"), (starred.album ?? []).filter(showAlbum), "album", "fav");
     html += musicRow(t("mostPlayed"), lists[2], "album", "often", true);
     html += musicRow(t("randomAlbums"), lists[3].slice(0, 20), "album", "random");
     html += musicRow(t("moreToDiscover"), lists[3].slice(20), "album", "random2"); // fills the bottom of the screen

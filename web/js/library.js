@@ -123,7 +123,7 @@ async function collectionView(col) {
     const pos = next.UserData?.PlaybackPositionTicks || 0;
     play = `<button class="btn f" data-k="play" data-action="play" data-id="${esc(next.Id)}" data-resume="1">${ICON_PLAY}${pos ? t("resume") : t("play")}: ${esc(next.Name)}</button>`;
   }
-  view.innerHTML = `<div class="detail">${detailHero({ ...col, ChildCount: res.Items.length }, play + watchedButton(col, true) + favoriteButton(col))}
+  view.innerHTML = `<div class="detail">${detailHero({ ...col, ChildCount: res.Items.length }, play + favoriteButton(col) + watchedButton(col, true))}
     ${row(t("collectionMovies"), res.Items, { prefix: "col" })}</div>`;
   showDetailArt(col);
   if (!backdropOf(col)) { // without a picture of its own: its movies' posters as a gliding wall
@@ -152,7 +152,7 @@ async function seriesView(series, seasonId, similar = false) {
   }
   const chips = seasons.Items.map((s) => `<div class="chip f${s.Id === selected ? " sel" : ""}${isMissing(s) ? " missing" : ""}" tabindex="-1" data-k="season-${esc(s.Id)}" data-action="season" data-id="${esc(s.Id)}">${esc(s.Name)}${countBadge(BADGES.seasons[s.Id], true)}</div>`).join("");
 
-  const watched = watchedButton(series, true) + favoriteButton(series) + trailerButton(series);
+  const watched = favoriteButton(series) + watchedButton(series, true) + trailerButton(series);
   view.innerHTML = `<div class="detail">${detailHero({ ...series, ChildCount: seasons.Items.filter((x) => !isMissing(x)).length }, play + watched)}
     <div class="chips">${chips}</div><section class="row"><div class="strip" id="episodes"></div></section>
     ${castRow(series)}${similar ? `<div id="similar"></div>` : ""}</div>`;

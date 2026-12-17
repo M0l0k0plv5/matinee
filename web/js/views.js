@@ -523,10 +523,11 @@ const views = {
       ? `<button class="btn f" data-k="resume" data-action="play" data-id="${esc(it.Id)}" data-resume="1">${ICON_PLAY}${t("resumeFrom", { time: clock(pos) })}</button>
          <button class="btn f" data-k="restart" data-action="play" data-id="${esc(it.Id)}" data-resume="0">${ICON_RESTART}${t("startOver")}</button>`
       : `<button class="btn f" data-k="play" data-action="play" data-id="${esc(it.Id)}" data-resume="0">${ICON_PLAY}${t("play")}</button>`;
-    const watched = watchedButton(it) + favoriteButton(it) + trailerButton(it);
+    // the order of the options (OK held): playing first, then to its show, My List, watched, what only it has
     const toSeries = it.Type === "Episode" ? `<button class="btn f" data-k="series" data-action="goto" data-id="${esc(it.SeriesId)}">${t("goToSeries")}</button>` : "";
+    const rest = toSeries + favoriteButton(it) + watchedButton(it) + trailerButton(it);
 
-    let html = `<div class="detail">${detailHero(it, actions + watched + toSeries)}`;
+    let html = `<div class="detail">${detailHero(it, actions + rest)}`;
     // an episode shows its whole season, moved to this episode: the ones before and after are one key away
     const season = it.Type === "Episode" && it.SeasonId;
     if (season) html += `<section class="row"><h2>${esc(it.SeasonName || t("episodes"))}</h2><div class="strip" id="episodes"></div></section>`;

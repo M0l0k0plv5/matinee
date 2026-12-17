@@ -5,7 +5,7 @@
 /* ---------- Audiobooks (Audiobookshelf) ---------- */
 
 const BOOK_VIEWS = new Set(["books", "booklib", "book", "booksearch"]);
-const BOOK_ACTIONS = new Set(["bbook", "blib", "bplay", "bchapterplay", "bfinished"]);
+const BOOK_ACTIONS = new Set(["bbook", "blib", "bplay", "bchapterplay", "bfinished", "bheardmenu"]);
 const BOOK_SPEEDS = [0.8, 1, 1.1, 1.25, 1.5, 1.75, 2];
 let absState = null, bookProgress = new Map(), pageBook = null;
 // whether there is an Audiobookshelf (the menu shows its tile) and whether it takes Matinee's API key
@@ -156,10 +156,11 @@ function sortBooks(books) {
   return books.sort((a, b) => (episodeNo(a.title) || Infinity) - (episodeNo(b.title) || Infinity) || byTitle(a, b));
 }
 
+const BOOK_SORTS = [["order", "sortName"], ["added", "sortAdded"], ["random", "sortRandom"]];
 const plainText = (html) => new DOMParser().parseFromString(html ?? "", "text/html").body.textContent.trim();
 
 Object.assign(views, {
-  // Start of the audiobooks: the libraries, what is begun, what is new in each
+  // Start of the audiobooks: the libraries, what is begun
   async books() {
     const s = await bookSession(true);
     if (!s.ready) return serviceSignIn("audiobookshelf", s.configured ? s.error || "abs_unreachable" : "abs_not_configured");
@@ -181,7 +182,7 @@ Object.assign(views, {
     if (one) {
       html += latest[0].length ? `${rowStart()}<h2>${esc(one.name)}</h2><div class="grid">${latest[0].map((b) => bookCard(b, `book-${b.id}`)).join("")}</div></section>`
         : `<div class="hint row-hint">${t("nothingFound")}</div>`;
-    } else libs.forEach((l, i) => { html += bookRow(t("newIn", { name: l.name }), latest[i], `new${i}`); });
+    } // what came in lately is in a library: no row of it, as on Jellyfin's start
     view.innerHTML = `${await tabBar("books")}<div id="stage-art" class="beside"></div><div class="home music-home"><section class="hero" id="hero">${chipHero(tiles[0]?.[0] ?? { Name: partName("books") })}</section><div class="rows"><div class="rows-track">${html}</div></div></div>`;
     view.dataset.plainHero = "1";
     const first = begun[0] ?? latest.flat()[0];
@@ -198,12 +199,28 @@ Object.assign(views, {
     await runBookSearch(q);
   },
 
-  // A whole library, its episodes in order
-  async booklib({ id, name }) {
+  // A whole library, as a library of movies: sorted (its episodes in order, else by title; the newest first; at random)
+  // and all of it or only what is not heard yet, the buttons above the grid (libopt)
+  async booklib({ id, name, sort = "order", unplayed = false }) {
     const [r] = await Promise.all([abs(`/api/libraries/${encodeURIComponent(id)}/items?minified=1&limit=5000`), loadBookProgress()]);
-    const all = sortBooks(books(r.results ?? []));
-    view.innerHTML = `<div class="grid-page">${kicker(partName("books"))}<h1>${esc(name)} <span class="count">${all.length}</span></h1>
+    let all = sortBooks(books(r.results ?? []));
+    if (sort === "added") all.sort((a, b) => b.addedAt - a.addedAt);
+    if (sort === "random") {
+      for (let i = all.length - 1; i > 0; i--) {
+        const j = Math.floor(Math.random() * (i + 1));
+        [all[i], all[j]] = [all[j], all[i]];
+      }
+    }
+    if (unplayed) all = all.filter((b) => !bookProgress.get(b.id)?.finished);
+    const chip = (opt, val, label, on) =>
+      `<div class="chip f${on ? " sel" : ""}" tabindex="-1" data-k="opt-${esc(opt)}-${esc(val)}" data-action="libopt" data-opt="${esc(opt)}" data-val="${esc(val)}">${esc(label)}</div>`;
+    const sorts = BOOK_SORTS.map(([v, l]) => chip("sort", v, t(l), sort === v)).join("");
+    const filters = chip("unplayed", "", t("all"), !unplayed) + chip("unplayed", "1", t("unheard"), unplayed);
+    const bar = `<section class="row bar"><div class="strip">${sorts}<span class="sep"></span>${filters}</div></section>`;
+    view.innerHTML = `<div class="grid-page">${kicker(partName("books"))}<h1>${esc(name)} <span class="count">${all.length}</span></h1>${bar}
       ${all.length ? `<div class="grid">${all.map((b) => bookCard(b, `book-${b.id}`)).join("")}</div>` : `<div class="hint">${t("nothingFound")}</div>`}</div>`;
+    // the focus on the first book, not on the sorting above (Back from a book or a chip keeps its own)
+    view.querySelector(".grid .card")?.setAttribute("data-autofocus", "");
     if (all[0]) setBackdrop(bookCover(all[0], 1920));
   },
 
@@ -222,11 +239,13 @@ Object.assign(views, {
     const facts = [md.authorName && `<b>${esc(md.authorName)}</b>`, md.narratorName && esc(t("readBy", { names: md.narratorName })),
       /^\d{4}$/.test(md.publishedYear ?? "") && md.publishedYear, m.duration && duration(m.duration * TICKS), // a free text field: only a year
       begun && m.duration > p.currentTime && esc(t("timeLeft", { time: duration((m.duration - p.currentTime) * TICKS) })), p?.isFinished && t("heard")].filter(Boolean);
-    const actions = (begun ? `<button class="btn f" data-k="bplay" data-action="bplay" data-id="${esc(li.id)}">${ICON_PLAY}${t("resume")}</button>
-        <button class="btn f" data-k="bstart" data-action="bplay" data-id="${esc(li.id)}" data-at="0">${t("startOver")}</button>`
+    // the buttons as a movie's: where it was (and from the start), then heard or not; begun, it can go either way: one
+    // button opens a choice of both
+    const actions = (begun ? `<button class="btn f" data-k="bplay" data-action="bplay" data-id="${esc(li.id)}">${ICON_PLAY}${t("resumeFrom", { time: clock(p.currentTime * TICKS) })}</button>
+        <button class="btn f" data-k="bstart" data-action="bplay" data-id="${esc(li.id)}" data-at="0">${ICON_RESTART}${t("startOver")}</button>`
       : `<button class="btn f" data-k="bplay" data-action="bplay" data-id="${esc(li.id)}"${p?.isFinished ? ' data-at="0"' : ""}>${ICON_PLAY}${t("play")}</button>`)
-      + `<button class="btn f" data-k="bfinished" data-action="bfinished" data-id="${esc(li.id)}" data-on="${p?.isFinished ? 0 : 1}">${ICON_CHECK}${t(p?.isFinished ? "markUnheard" : "markHeard")}</button>`
-      + (begun ? `<button class="btn f" data-k="bunheard" data-action="bfinished" data-id="${esc(li.id)}" data-on="0">${t("markUnheard")}</button>` : ""); // as a movie: begun, either
+      + (begun ? `<button class="btn f" data-k="bfinished" data-action="bheardmenu" data-id="${esc(li.id)}" data-name="${esc(md.title ?? "")}">${ICON_CHECK}${t("heardStatus")}</button>`
+        : `<button class="btn f" data-k="bfinished" data-action="bfinished" data-id="${esc(li.id)}" data-on="${p?.isFinished ? 0 : 1}">${ICON_CHECK}${t(p?.isFinished ? "markUnheard" : "markHeard")}</button>`);
     const about = plainText(md.description);
     view.innerHTML = `<div class="detail music-detail moving"><section class="hero with-poster">
         <div class="poster sq"><img src="${bookCover(li, COVER_W)}" decoding="async" alt=""></div>
@@ -289,6 +308,10 @@ async function bookAction(a, el, it) {
     } else bookPlay(pageBook.id, start);
   }
   else if (a === "bfinished") bookHeard(el.dataset.id, el.dataset.on === "1");
+  else if (a === "bheardmenu") {
+    showOptions(el, el.dataset.name, [{ label: t("markHeard"), run: () => bookHeard(el.dataset.id, true) },
+      { label: t("markUnheard"), run: () => bookHeard(el.dataset.id, false) }]);
+  }
 }
 
 // A book marked as heard, or as not heard (from the start again): from its page or, OK held, from its tile

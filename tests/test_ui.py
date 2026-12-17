@@ -540,7 +540,7 @@ class UiTest(UiBase):
         self.go_to_row("resume")
         self.b.key("Enter")  # movie 1 from "Continue Watching"
         self.b.wait_js("current.name === 'item'")
-        self.assertEqual(self.texts(".actions .btn"), ["Resume from 0:05", "Start Over", "Watched Status", "My List"])
+        self.assertEqual(self.texts(".actions .btn"), ["Resume from 0:05", "Start Over", "My List", "Watched Status"])
 
     def open_movie_with_long_overview(self):
         self.mock.lib.items["m1"]["Overview"] = " ".join(f"Sentence number {i} of a long story." for i in range(80)) + " The end."
@@ -2400,6 +2400,7 @@ class UiTest(UiBase):
         self.b.key("ArrowRight")
         self.b.key("Enter")
         self.b.wait_js("current.name === 'item'")
+        self.b.key("ArrowRight")  # past My List: as in the options, keeping it before watched
         self.b.key("ArrowRight")
         self.assertEqual(self.focus_text(), "Mark as Watched")
         self.b.key("Enter")
@@ -2445,6 +2446,7 @@ class UiTest(UiBase):
         self.list_row("s1")
         self.b.key("Enter")
         self.b.wait_js("document.querySelectorAll('#episodes .card').length === 4")
+        self.b.key("ArrowRight")  # past My List
         self.b.key("ArrowRight")
         self.assertEqual(self.focus_text(), "Watched Status")
         self.b.key("Enter")
@@ -3033,6 +3035,22 @@ class UiBooksTest(UiBase):
         self.b.wait_js("$('#shelf h2')?.textContent === 'Random Audiobooks' && $('#shelf .card')")
         self.assertEqual(self.texts("#shelf .label"), first, "the same all day")
 
+    def test_a_library_sorted_and_only_what_is_not_heard(self):
+        self.abs.progress["bk1"] = {"currentTime": 10.0, "progress": 1, "isFinished": True}
+        self.addCleanup(self.abs.progress.pop, "bk1", None)
+        self.b.js("navigate('booklib', { id: 'lib1', name: 'Stories' })")
+        self.b.wait_js("current.name === 'booklib' && $('.grid .card')", msg="the library")
+        self.assertEqual(self.texts(".bar .chip"), ["A–Z", "Recently Added", "Random", "All", "Not Heard"], "as a library of movies")
+        self.assertEqual(self.focus(), "book-bk1", "on the first book, not on the buttons")
+        self.b.js("focusEl($('[data-k=opt-sort-added]'))")
+        self.b.key("Enter")
+        self.b.wait_js("$('[data-k=opt-sort-added]').classList.contains('sel')", msg="sorted anew")
+        self.assertEqual(self.cards(), ["Folge 2: The Second", "Folge 1: The First", "Folge 10: The Tenth"], "the newest first")
+        self.b.js("focusEl($('[data-k=opt-unplayed-1]'))")
+        self.b.key("Enter")
+        self.b.wait_js("$('.grid-page h1').textContent === 'Stories 2'", msg="the one heard left out")
+        self.assertEqual(self.cards(), ["Folge 2: The Second", "Folge 10: The Tenth"])
+
     def test_a_single_library_is_the_start(self):
         self.abs.libraries = self.abs.libraries[:1]
         self.addCleanup(setattr, self.abs, "libraries", [{"id": "lib1", "name": "Stories", "mediaType": "book"},
@@ -3053,7 +3071,7 @@ class UiBooksTest(UiBase):
 
     def test_books_library_and_a_book(self):
         self.open_books()
-        self.assertEqual(self.texts(".music-home .row h2"), ["Continue Listening", "New in Stories", "New in Radio Plays"],
+        self.assertEqual(self.texts(".music-home .row h2"), ["Continue Listening"],
                          "the libraries as buttons, without a heading")
         self.assertEqual(self.texts('[data-k^="listen-"] .label'), ["Folge 10: The Tenth"])
         self.assertTrue(self.b.js("!!$('[data-k=\"listen-0\"] .progress')"), "how far it was heard")
@@ -3071,7 +3089,7 @@ class UiBooksTest(UiBase):
         self.assertIn("1999", meta)
         self.assertIn("left", meta)
         self.assertEqual(self.b.js("$('.music-detail .overview').textContent"), "What it is about.", "the text without its markup")
-        self.assertEqual(self.texts(".music-detail .actions .btn"), ["Resume", "Start Over", "Mark as Heard", "Mark as Not Heard"],
+        self.assertEqual(self.texts(".music-detail .actions .btn"), ["Resume from 0:01", "Start Over", "Heard Status"],
                          "begun: either, as a movie")
         self.assertEqual(self.texts(".music-detail .track .t"), ["Part 1", "Part 2"])
         self.assertEqual(self.focus(), "bplay")
@@ -3136,8 +3154,14 @@ class UiBooksTest(UiBase):
 
     def test_a_begun_book_marked_as_not_heard(self):
         self.b.js("navigate('book', {id: 'bk10'})")
-        self.b.wait_js("current.name === 'book' && $('[data-k=bunheard]')", msg="the begun book")
-        self.b.js("focusEl($('[data-k=bunheard]'))")
+        self.b.wait_js("current.name === 'book' && $('[data-k=bfinished]')", msg="the begun book")
+        self.assertEqual(self.texts(".music-detail .actions .btn"), ["Resume from 0:01", "Start Over", "Heard Status"],
+                         "as a begun movie's")
+        self.b.js("focusEl($('[data-k=bfinished]'))")
+        self.b.key("Enter")
+        self.b.wait_js("!$('#options').hidden", msg="a choice of both")
+        self.assertEqual(self.texts("#options .opt"), ["Mark as Heard", "Mark as Not Heard"])
+        self.b.key("ArrowDown")
         self.b.key("Enter")
         wait_for(lambda: self.abs.progress["bk10"].get("currentTime") == 0, msg="from the start again")
         self.assertFalse(self.abs.progress["bk10"].get("isFinished"))
@@ -3258,10 +3282,19 @@ class UiMusicTest(UiBase):
         self.b.wait_js("current.name === 'settings' && $('.settings-part')?.textContent === 'Music'", msg="Navidrome's settings")
 
     def test_music_home(self):
+        before = set(self.nd.starred)
+        self.addCleanup(lambda: (self.nd.starred.clear(), self.nd.starred.update(before)))
+        self.nd.starred.clear()
         self.open_music()
         self.assertEqual(self.texts('[data-k^="msec-"]'), ["Albums", "Artists", "Favorites", "Playlists", "Radio", "Shuffle All"])
-        self.assertEqual(self.texts(".music-home .row h2"), ["Recently Added", "Recently Played", "Most Played", "Random Albums"])
-        self.assertIn("/nd/getCoverArt?id=al3", self.b.js("document.querySelector('[data-k=\"new-0\"] img').src"))
+        self.assertEqual(self.texts(".music-home .row h2"), ["Recently Played", "Most Played", "Random Albums"],
+                         "nothing starred: no favorites; what came in lately is under Albums")
+        self.nd.starred.add("al2")
+        self.b.js("render(current)")
+        self.b.wait_js("[...document.querySelectorAll('.music-home .row h2')].some((h) => h.textContent === 'Favorites')", msg="a star")
+        self.assertEqual(self.texts(".music-home .row h2"), ["Recently Played", "Favorites", "Most Played", "Random Albums"],
+                         "after what was played, as My List on Jellyfin's start")
+        self.assertEqual(len(self.b.js("[...document.querySelectorAll('[data-k^=fav-]')]")), 1)
 
     def test_no_row_cut_through_at_the_top(self):
         self.open_music()
@@ -3387,6 +3420,9 @@ class UiMusicTest(UiBase):
 
     def test_the_bar_of_the_music_takes_the_focus(self):
         """Down from a page's last row: the bar of the music playing; up back, OK opens Now Playing, OK held its star."""
+        before = set(self.nd.starred)  # another test's star on the song would turn "Add" into "Remove"
+        self.addCleanup(lambda: (self.nd.starred.clear(), self.nd.starred.update(before)))
+        self.nd.starred.clear()
         self.open_music()
         self.b.key("ArrowDown")
         self.b.key("Enter")  # an album
@@ -3758,7 +3794,7 @@ class UiGermanTest(UiBase):
         self.go_to_row("resume")
         self.b.key("Enter")
         self.b.wait_js("current.name === 'item'")
-        self.assertEqual(self.texts(".actions .btn"), ["Fortsetzen ab 0:05", "Von vorne", "Gesehen-Status", "Meine Liste"])
+        self.assertEqual(self.texts(".actions .btn"), ["Fortsetzen ab 0:05", "Von vorne", "Meine Liste", "Gesehen-Status"])
         self.assertIn("Min.", self.b.js("document.querySelector('.hero').textContent"), "German duration format")
 
     def test_german_library_bar(self):
@@ -4610,7 +4646,7 @@ class UiFocusTest(UiBase):
         ("settings, video and audio", "navigate('settings', { part: 'av' })", "current.name === 'settings' && $('.srow')"),
         ("search", "navigate('allsearch', { q: '' })", "current.name === 'allsearch' && $('[data-k=key-a]')"),
         ("music start", "navigate('music')", "current.name === 'music' && $('.music-home .card')"),
-        ("audiobooks start", "navigate('books')", "current.name === 'books' && $('.music-home .card')"),
+        ("audiobooks start", "navigate('books')", "current.name === 'books' && $('.music-home .f')"),
         ("one's own channels", "navigate('ownchannels')", "current.name === 'ownchannels' && $('.grid .card')"),
         ("podcasts", "navigate('podcasts')", "current.name === 'podcasts' && $('#view .f')"),
         ("controls", "navigate('controls')", "current.name === 'controls' && $('#view .f')"),
@@ -4679,7 +4715,7 @@ class UiFocusTest(UiBase):
              "support", "share", "person", "allmore", "ownchannels", "ownguide", "svcfield", "choose", "libcheck",
              "bluetooth", "wifi", "hdmi", "goto", "season", "watchedmenu", "libopt", "sublangopt", "simple", "overview",
              "volumeopen", "malbum", "martist", "mplaylist", "msection", "albumsort", "toartist", "bbook", "blib",
-             "ppodcast", "pcat", "pdiscover", "pchart", "wxplace"}
+             "ppodcast", "pcat", "pdiscover", "pchart", "bheardmenu", "wxplace"}
 
     def test_ok_and_back_on_every_page(self):
         """OK on each thing of every page (two of a kind: one tile of a row stands for the rest), then Back: back on the

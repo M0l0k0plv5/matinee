@@ -201,8 +201,9 @@ Jellyfin's library settings, put TheMovieDb above TheTVDB for films.
 
 ## Music (Navidrome)
 
-- **Browsing:** albums new, recently and often played, and at random; all albums (by artist, A–Z, newest, random),
-  artists, playlists, search and "Shuffle All". OK on a song plays the album or playlist from there.
+- **Browsing:** albums recently played, the favorites (albums starred), often played and at random; all albums (by
+  artist, A–Z, newest, random), artists, playlists, search and "Shuffle All". OK on a song plays the album or playlist
+  from there.
 - **Now Playing:** the cover, the progress and the queue (OK pauses, the buttons skip). Elsewhere in Matinee a bar at the
   bottom shows what plays, and the play key pauses it. Down from a page's last row reaches the bar: OK opens Now
   Playing, OK held stars the song, up or Back go back. A movie or an episode stops the music.
@@ -223,10 +224,11 @@ Jellyfin's library settings, put TheMovieDb above TheTVDB for films.
 
 ## Audiobooks (Audiobookshelf)
 
-- **Browsing:** the libraries, the books begun ("Continue Listening") and what is new in each. With a single library,
-  its books stand on the start itself, below Continue Listening. A library lists its episodes in their order ("Part 2"
-  before "Part 10"). A book's page shows who wrote and reads it, how much is left,
-  and its chapters. The search finds books by their title, their author ("Orwell" finds 1984) and their series.
+- **Browsing:** the libraries and the books begun ("Continue Listening"). With a single library, its books stand on
+  the start itself, below Continue Listening. A library lists its episodes in their order ("Part 2" before "Part 10"),
+  or sorts them by title, newest first or at random, and shows all or only those not heard, as a library of movies.
+  A book's page has the buttons of a movie's (Resume from where it was, Start Over, heard or not), who wrote and reads
+  it, how much is left, and its chapters. The search finds books by their title, their author ("Orwell" finds 1984) and their series.
 - **Listening:** a book plays in the background like music. "Now Playing" lists its chapters (OK goes to one); the
   buttons and the remote's fast forward and rewind go 30 seconds ahead and back; up and down go to the chapter before
   and the next one. The speed button steps from 0.8× to 2× and is kept for the next book.
