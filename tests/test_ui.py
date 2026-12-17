@@ -2375,14 +2375,14 @@ class UiTest(UiBase):
         start = self.focus()
         self.b.key("Enter", hold_ms=900)
         self.b.wait_js("!$('#options').hidden", msg="options open")
-        for _ in range(4):  # My List, watched, unwatched (movie 1 is begun), Find Subtitles
+        for _ in range(5):  # My List, watched, unwatched (movie 1 is begun), Start Over, Find Subtitles
             self.b.key("ArrowDown")
         self.assertEqual(self.b.js("$('#options .opt.sel').textContent"), "Settings")
         self.b.key("Escape")
         self.assertTrue(self.b.js("$('#options').hidden"), "Back closes them")
         self.assertEqual((self.view(), self.focus()), ("home", start), "and nothing else happened")
         self.b.key("Enter", hold_ms=900)
-        for _ in range(4):
+        for _ in range(5):
             self.b.key("ArrowDown")
         self.b.key("Enter")
         self.b.wait_js("current.name === 'settings'", msg="settings")

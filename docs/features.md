@@ -18,6 +18,10 @@
   then albums, then songs; a single's song not beside its album), so one part cannot push the others off the page;
   "More in …" goes on in that part's own search with the same words. A letter grid for the remote; on a keyboard, just
   start typing, or paste with ⌘V or Ctrl+V.
+- **Options** (OK held on a tile): the same groups in the same order for every kind, each with what it has of them:
+  Go to its show, album or artist; keeping it (My List, a star, following); Mark as Watched or Heard and Not; Start
+  Over (one begun); what only that kind has (subtitles, play next); Remove from Row; then Now Playing and the sleep
+  timer while something plays, Settings, Controls and the main menu.
 - **Remove from a row:** OK held on a tile in a row of what was begun or played (Up Next, Continue Watching,
   Continue Listening, Recently or Most Played), in every part and on the start's shelves alike, offers to take it off;
   on other rows it is not offered. Continue Watching forgets the position on the Jellyfin server. Shows whose next

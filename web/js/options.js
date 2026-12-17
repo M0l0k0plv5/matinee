@@ -61,32 +61,35 @@ function openOptions(el) {
   if (ep) goTo("goToPodcast", "podcast", { id: ep.podcast });
   if (music?.kind === "song" && music.albumId) goTo("toAlbum", "album", { id: music.albumId });
   if (["song", "album"].includes(music?.kind) && music.artistId) goTo("toArtist", "artist", { id: music.artistId });
-  if (it && ["Movie", "Episode", "Series", "Season", "BoxSet"].includes(it.Type) && el.dataset.action !== "missing") {
-    const fav = !!it.UserData?.IsFavorite, played = !!it.UserData?.Played;
-    items.push({ label: t(fav ? "removeFromMyList" : "addToMyListLong"), run: () => setFavorite(it.Id, !fav) });
-    if (!played) items.push({ label: t("markWatched"), run: () => setPlayed(it.Id, true) });
-    if (played || begun(it)) items.push({ label: t("markUnwatched"), run: () => setPlayed(it.Id, false) });
-    if (["Movie", "Episode"].includes(it.Type)) items.push({ label: t("findSubtitles"), run: () => navigate("subsearch", { id: it.Id, name: it.Name }) });
-  }
-  // an audiobook on a tile, as a movie: heard or not (a begun one either way), from the start
-  if (it?.kind === "book") {
-    const p = bookProgress.get(it.id), begun = !p?.finished && (p?.progress ?? 0) > 0;
-    if (!p?.finished) items.push({ label: t("markHeard"), run: () => bookHeard(it.id, true, el) });
-    if (p?.finished || begun) items.push({ label: t("markUnheard"), run: () => bookHeard(it.id, false, el) });
-    if (begun) items.push({ label: t("startOver"), run: () => bookPlay(it.id, 0) });
-  }
+  // Then the same groups in the same order for every kind, each with what it has of them: keeping it (My List, a star,
+  // following, saving), heard or watched or not, from the start, what only this kind has, off its row, and last the
+  // ways elsewhere that are always there
+  const jf = it && ["Movie", "Episode", "Series", "Season", "BoxSet"].includes(it.Type) && el.dataset.action !== "missing" ? it : null;
+  const book = it?.kind === "book" ? { ...it, p: bookProgress.get(it.id) } : null;
+  // keeping it
+  if (jf) items.push({ label: t(jf.UserData?.IsFavorite ? "removeFromMyList" : "addToMyListLong"), run: () => setFavorite(jf.Id, !jf.UserData?.IsFavorite) });
+  if (music) items.push({ label: t(music.starred ? "unstarIt" : "starIt"), run: () => toggleStar(music.kind, music.id, !music.starred) });
   // a podcast followed: no longer (asked first)
   if (it?.kind === "podcast") items.push({ label: t("unfollow"), run: () => podUnfollow(el, it) });
-  // a podcast's episode: heard or not, from the start
-  if (ep) {
-    if ("finished" in ep) { // as a movie: one begun can be marked as heard, or as not heard (from the start again)
-      if (!ep.finished) items.push({ label: t("markHeard"), run: () => podHeard(el, ep, true) });
-      if (ep.finished || ep.pos > 0) items.push({ label: t("markUnheard"), run: () => podHeard(el, ep, false) });
-      if (ep.pos > 0 && !ep.finished) items.push({ label: t("startOver"), run: () => podPlay(ep.id, 0) });
-    }
+  // watched or heard, or not (a begun one either way), and from the start
+  if (jf) {
+    const played = !!jf.UserData?.Played;
+    if (!played) items.push({ label: t("markWatched"), run: () => setPlayed(jf.Id, true) });
+    if (played || begun(jf)) items.push({ label: t("markUnwatched"), run: () => setPlayed(jf.Id, false) });
   }
-  if (el?.dataset.action === "bt" && el.dataset.paired === "1" && el.dataset.audio === "1") items.push({ label: t("btForget"), run: () => btAction(el.dataset.mac, "remove", el.dataset.name) });
-  if (music) items.push({ label: t(music.starred ? "unstarIt" : "starIt"), run: () => toggleStar(music.kind, music.id, !music.starred) });
+  if (book) {
+    if (!book.p?.finished) items.push({ label: t("markHeard"), run: () => bookHeard(book.id, true, el) });
+    if (book.p?.finished || book.p?.progress > 0) items.push({ label: t("markUnheard"), run: () => bookHeard(book.id, false, el) });
+  }
+  if (ep && "finished" in ep) {
+    if (!ep.finished) items.push({ label: t("markHeard"), run: () => podHeard(el, ep, true) });
+    if (ep.finished || ep.pos > 0) items.push({ label: t("markUnheard"), run: () => podHeard(el, ep, false) });
+  }
+  if (jf && ["Movie", "Episode"].includes(jf.Type) && begun(jf)) items.push({ label: t("startOver"), run: () => play(jf.Id, false) });
+  if (book && !book.p?.finished && book.p?.progress > 0) items.push({ label: t("startOver"), run: () => bookPlay(book.id, 0) });
+  if (ep && "finished" in ep && ep.pos > 0 && !ep.finished) items.push({ label: t("startOver"), run: () => podPlay(ep.id, 0) });
+  // what only this kind has
+  if (jf && ["Movie", "Episode"].includes(jf.Type)) items.push({ label: t("findSubtitles"), run: () => navigate("subsearch", { id: jf.Id, name: jf.Name }) });
   // while music plays: a song, an album or a playlist after the playing song, or at the end of the queue
   const queueable = el?.dataset.action === "mtrack" ? { ...pageSongs[Number(el.dataset.i)], kind: "song" }
     : it && ["song", "album", "playlist"].includes(it.kind) ? it : null;
@@ -96,6 +99,11 @@ function openOptions(el) {
     items.push({ label: t("playNext"), run: () => musicQueue(queueable, true) });
     items.push({ label: t("addToQueue"), run: () => musicQueue(queueable, false) });
   }
+  if (el?.dataset.action === "bt" && el.dataset.paired === "1" && el.dataset.audio === "1") items.push({ label: t("btForget"), run: () => btAction(el.dataset.mac, "remove", el.dataset.name) });
+  // taking it off its row last of what fits it, not first and chosen: for Continue Watching it forgets the position on
+  // the server, and an OK pressed once more out of habit after the hold would have done that
+  if (gone) items.push({ label: t("removeFromRow"), run: () => forgetIt(el, gone) });
+  // the ways elsewhere, always the same: what plays, then the settings, the remote's keys and the main menu
   if (musicState.active) {
     if (current.name !== "nowplaying") items.push({ label: t("nowPlaying"), run: () => navigate("nowplaying", {}) });
     // with a book, up and down on the buttons go from chapter to chapter: the list is reached from here
@@ -104,9 +112,6 @@ function openOptions(el) {
     }
     items.push({ label: t("sleepTimer"), run: cycleSleep });
   }
-  // taking it off its row last of what fits it, not first and chosen: for Continue Watching it forgets the position on
-  // the server, and an OK pressed once more out of habit after the hold would have done that
-  if (gone) items.push({ label: t("removeFromRow"), run: () => forgetIt(el, gone) });
   if (current.name !== "settings") items.push({ label: t("settings"), run: () => navigate("settings", { part: settingsPart() }) });
   if (current.name !== "controls") items.push({ label: t("controls"), run: () => navigate("controls") });
   if (current.name !== "menu") items.push({ label: t("mainMenu"), run: mainMenu });
