@@ -3022,6 +3022,17 @@ class UiBooksTest(UiBase):
         self.b.js("musicState.queue[0].book = 'bk10'; navigate('books')")
         self.b.wait_js("current.name === 'books' && $('[data-k=bsec-0]')?.textContent.trim() === 'Now Playing'", msg="a book: first")
 
+    def test_shelf_of_random_books_while_nothing_is_begun(self):
+        self.abs.progress.clear()
+        self.b.js("localStorage.removeItem('kino-day-picks'); shelfCache.clear(); shelfAsked.clear(); render({ name: 'menu' }, 'menu-books')")
+        self.b.wait_js("$('#shelf h2')?.textContent === 'Random Audiobooks' && $('#shelf .card')", msg="books picked at random")
+        first = self.texts("#shelf .label")
+        self.assertEqual(set(first), {"A Radio Play", "Folge 1: The First", "Folge 10: The Tenth", "Folge 2: The Second"},
+                         "from all libraries, none missing")
+        self.b.js("shelfCache.clear(); shelfAsked.clear(); render({ name: 'menu' }, 'menu-books')")
+        self.b.wait_js("$('#shelf h2')?.textContent === 'Random Audiobooks' && $('#shelf .card')")
+        self.assertEqual(self.texts("#shelf .label"), first, "the same all day")
+
     def test_a_single_library_is_the_start(self):
         self.abs.libraries = self.abs.libraries[:1]
         self.addCleanup(setattr, self.abs, "libraries", [{"id": "lib1", "name": "Stories", "mediaType": "book"},
@@ -3296,6 +3307,15 @@ class UiMusicTest(UiBase):
         self.assertEqual(self.focus(), "shelf-music-0")
         self.b.key("Enter")
         self.b.wait_js("current.name === 'album'", msg="album opened")
+
+    def test_shelf_of_random_albums_while_nothing_is_played(self):
+        self.b.js("""localStorage.removeItem('kino-day-picks'); window.realNd = nd;
+            nd = (m, q, f) => q?.type === 'recent' ? Promise.resolve({ albumList2: { album: [] } }) : realNd(m, q, f)""")
+        self.addCleanup(self.b.js, "nd = window.realNd; shelfCache.clear(); shelfAsked.clear()")
+        self.b.js("shelfCache.clear(); shelfAsked.clear(); render({ name: 'menu' }, 'menu-music')")
+        self.b.wait_js("$('#shelf h2')?.textContent === 'Random Albums' && $('#shelf .card.sq')", msg="albums picked at random")
+        self.assertEqual(self.b.js("JSON.parse(localStorage.getItem('kino-day-picks')).albums.items.length"),
+                         self.b.js("document.querySelectorAll('#shelf .card').length"), "kept for the day")
 
     def test_last_music_row_fully_on_the_screen(self):
         self.open_music()

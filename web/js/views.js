@@ -114,6 +114,23 @@ function forgetShelves() {
 }
 const getJson = (url) => fetch(url).then((r) => (r.ok ? r.json() : null)).catch(() => null);
 
+// A shelf's pick for the day (Navidrome's albums, Audiobookshelf's books), kept in the browser for that day and user:
+// picked anew each time, the shelf kept from before would be swapped for another each time the menu opens
+const DAY_PICKS = "kino-day-picks";
+function dayPick(key) {
+  try {
+    const k = JSON.parse(localStorage.getItem(DAY_PICKS) ?? "null")?.[key];
+    return k?.day === new Date().toDateString() && k.user === USER && k.items?.length ? k.items : null;
+  } catch { return null; }
+}
+function keepDayPick(key, items) {
+  try {
+    const all = JSON.parse(localStorage.getItem(DAY_PICKS) ?? "null") ?? {};
+    all[key] = { day: new Date().toDateString(), user: USER, items };
+    localStorage.setItem(DAY_PICKS, JSON.stringify(all));
+  } catch {}
+}
+
 // The day's movies picked at random for the shelf (their ids kept in the browser for that day and user), in the order
 // picked; null when Jellyfin did not answer. Picked anew when most of them are gone from the library meanwhile.
 const RANDOM_STORE = "kino-random-movies";
@@ -154,19 +171,36 @@ async function shelfData(id) {
       else if (movies) data = { kind: "empty", hint: "libEmptyHint" };
     }
   } else if (id === "music") {
-    for (const [type, title] of [["recent", "recentlyPlayed"], ["newest", "recentlyAdded"]]) {
-      const albums = await nd("getAlbumList2", { type, size: SHELF_SIZE }).then((r) => (r.albumList2.album ?? []).filter(showAlbum)).catch(() => []);
-      if (albums.length) { data = { kind: "nd", title: t(title), items: albums, history: type === "recent" }; break; }
+    const recent = await nd("getAlbumList2", { type: "recent", size: SHELF_SIZE }).then((r) => (r.albumList2.album ?? []).filter(showAlbum)).catch(() => []);
+    if (recent.length) data = { kind: "nd", title: t("recentlyPlayed"), items: recent, history: true };
+    else {
+      // nothing played yet: albums picked at random, the same all day
+      let albums = dayPick("albums");
+      if (!albums) {
+        albums = await nd("getAlbumList2", { type: "random", size: SHELF_SIZE }).then((r) => (r.albumList2.album ?? []).filter(showAlbum)).catch(() => []);
+        if (albums.length) keepDayPick("albums", albums);
+      }
+      if (albums.length) data = { kind: "nd", title: t("randomAlbums"), items: albums };
     }
   } else if (id === "books") {
     const begun = await getJson("/abs/api/me/items-in-progress");
     const items = books(begun?.libraryItems ?? []).filter(showBook);
     if (items.length) data = { kind: "abs", title: t("continueListening"), items: items.slice(0, SHELF_SIZE), history: true };
     else {
-      const libs = (await getJson("/abs/api/libraries"))?.libraries ?? [];
-      const latest = await Promise.all(libs.map((l) => getJson(`/abs/api/libraries/${l.id}/items?limit=${SHELF_SIZE}&sort=addedAt&desc=1&minified=1`)));
-      const all = books(latest.flatMap((r) => r?.results ?? [])).sort((a, b) => b.addedAt - a.addedAt);
-      if (all.length) data = { kind: "abs", title: t("recentlyAdded"), items: all.slice(0, SHELF_SIZE) };
+      // nothing begun: books picked at random from all libraries (Audiobookshelf has no such order), the same all day
+      let picked = dayPick("books");
+      if (!picked) {
+        const libs = (await getJson("/abs/api/libraries"))?.libraries ?? [];
+        const all = books((await Promise.all(libs.map((l) => getJson(`/abs/api/libraries/${l.id}/items?limit=1000&minified=1`))))
+          .flatMap((r) => r?.results ?? []));
+        for (let i = all.length - 1; i > 0; i--) {
+          const j = Math.floor(Math.random() * (i + 1));
+          [all[i], all[j]] = [all[j], all[i]];
+        }
+        picked = all.slice(0, SHELF_SIZE);
+        if (picked.length) keepDayPick("books", picked);
+      }
+      if (picked.length) data = { kind: "abs", title: t("randomBooks"), items: picked };
     }
     if (data) await loadBookProgress();
   } else if (id === "podcasts") {
