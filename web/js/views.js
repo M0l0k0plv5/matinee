@@ -114,6 +114,24 @@ function forgetShelves() {
 }
 const getJson = (url) => fetch(url).then((r) => (r.ok ? r.json() : null)).catch(() => null);
 
+// The day's movies picked at random for the shelf (their ids kept in the browser for that day and user), in the order
+// picked; null when Jellyfin did not answer. Picked anew when most of them are gone from the library meanwhile.
+const RANDOM_STORE = "kino-random-movies";
+async function randomMovies(user) {
+  const day = new Date().toDateString();
+  let kept = null;
+  try { kept = JSON.parse(localStorage.getItem(RANDOM_STORE) ?? "null"); } catch {}
+  if (kept?.day === day && kept.user === user && kept.ids?.length) {
+    const r = await getJson(`/jf/Items?userId=${user}&Ids=${kept.ids.map(encodeURIComponent).join(",")}&${FIELDS}`);
+    const found = new Map((r?.Items ?? []).map((x) => [x.Id, x]));
+    if (r && found.size * 2 >= kept.ids.length) return kept.ids.map((id) => found.get(id)).filter(Boolean);
+  }
+  const r = await getJson(`/jf/Items?userId=${user}&Recursive=true&IncludeItemTypes=Movie&SortBy=Random&Limit=${SHELF_SIZE}&${FIELDS}`);
+  if (!r) return null;
+  try { localStorage.setItem(RANDOM_STORE, JSON.stringify({ day, user, ids: r.Items.map((x) => x.Id) })); } catch {}
+  return r.Items;
+}
+
 async function shelfData(id) {
   if (id === "search" || id?.startsWith("hdmi")) return null; // its shelf only says what it looks through, or does
   const hit = shelfCache.get(id);
@@ -129,10 +147,11 @@ async function shelfData(id) {
     const items = await continueWatching(jfJson, s.userId, SHELF_SIZE);
     if (items.length) data = { kind: "jf", title: t("continueWatching"), items, land: true, history: true };
     else {
-      // nothing begun: no shelf (what came in lately is in a library, sorted so), but on a new server with nothing found
-      // yet what fills it
-      const any = await getJson(`/jf/Items?userId=${s.userId}&Recursive=true&IncludeItemTypes=Movie,Series&Limit=1`);
-      if (any && !any.Items?.length) data = { kind: "empty", hint: "libEmptyHint" };
+      // nothing begun: movies picked at random, the same all day (a new pick every time would swap the shelf kept from
+      // before for another each time the menu opens); on a new server with nothing found yet what fills it
+      const movies = await randomMovies(s.userId);
+      if (movies?.length) data = { kind: "jf", title: t("randomMovies"), items: movies, land: true };
+      else if (movies) data = { kind: "empty", hint: "libEmptyHint" };
     }
   } else if (id === "music") {
     for (const [type, title] of [["recent", "recentlyPlayed"], ["newest", "recentlyAdded"]]) {

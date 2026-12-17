@@ -2809,6 +2809,23 @@ class UiMenuTest(UiBase):
         self.b.key("ArrowLeft")
         self.b.wait_js("document.querySelector('#shelf .card')", msg="asked again, not the failure kept for a minute")
 
+    def test_shelf_of_random_movies_while_nothing_is_begun(self):
+        self.b.js("localStorage.removeItem('kino-random-movies'); window.realCW = continueWatching; continueWatching = async () => []")
+        self.addCleanup(self.b.js, "continueWatching = window.realCW; shelfCache.clear(); shelfAsked.clear()")
+        self.b.js("shelfCache.clear(); shelfAsked.clear(); render({ name: 'menu' }, 'menu-jellyfin')")
+        self.b.wait_js("$('#shelf h2')?.textContent === 'Random Movies' && $('#shelf .card')", msg="movies picked at random")
+        first = self.texts("#shelf .label")
+        self.assertEqual(len(first), 12)
+        self.assertTrue(all(x.startswith("Movie ") for x in first), "movies only")
+        self.b.js("shelfCache.clear(); shelfAsked.clear(); render({ name: 'menu' }, 'menu-jellyfin')")
+        self.b.wait_js("$('#shelf h2')?.textContent === 'Random Movies' && $('#shelf .card')")
+        self.assertEqual(self.texts("#shelf .label"), first, "the same ones all day")
+        self.b.js("const k = JSON.parse(localStorage.getItem('kino-random-movies')); k.day = 'yesterday';"
+                  "localStorage.setItem('kino-random-movies', JSON.stringify(k))")
+        ids = self.b.js("randomMovies(USER).then((m) => m.map((x) => x.Id))", )
+        self.assertEqual(len(ids), 12, "picked anew the next day")
+        self.assertEqual(self.b.js("JSON.parse(localStorage.getItem('kino-random-movies')).day"), self.b.js("new Date().toDateString()"))
+
     def test_shelf_shows_what_the_tile_holds(self):
         self.b.js("focusEl($('[data-k=menu-jellyfin]'))")
         self.b.wait_js("$('#shelf h2')?.textContent === 'Continue Watching'", msg="shelf filled")

@@ -6,6 +6,7 @@ Keeps state (watched, position, last played), checks authentication like Jellyfi
 import base64
 import hashlib
 import json
+import random
 import re
 import socket
 import struct
@@ -195,6 +196,9 @@ class Library:
         if "GenreIds" in q:
             ids = [i for i in ids if q["GenreIds"][0] in self.items[i].get("GenreIds", [])]
         sort = q.get("SortBy", ["SortName"])[0].split(",")[0]
+        if sort == "Random":
+            random.shuffle(ids)
+            return ids
         ids.sort(key=lambda i: self.items[i].get(sort) or self.items[i].get("SortName") or self.items[i]["Name"],
                  reverse=q.get("SortOrder") == ["Descending"])
         return ids

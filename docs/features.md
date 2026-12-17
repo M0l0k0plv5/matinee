@@ -4,8 +4,9 @@
 
 - **Main menu:** a dock of tiles (Up Next, Movies & Shows, Music, Audiobooks, Search, Settings, and
   Podcasts once a Podfetch is set up). Above it, the shelf shows what the focused tile holds: Jellyfin what is being
-  watched (nothing otherwise), Navidrome the albums played last, Audiobookshelf the books begun (otherwise what is
-  new), Podfetch the episodes begun (otherwise the newest). Up goes into the shelf, OK opens or plays, Back comes back.
+  watched (otherwise movies picked at random, the same all day), Navidrome the albums played last,
+  Audiobookshelf the books begun (otherwise what is new), Podfetch the episodes begun (otherwise the newest).
+  Up goes into the shelf, OK opens or plays, Back comes back.
   Each shelf shows what it showed last at once (Matinee switched on, the servers not answering yet) and swaps in theirs
   as soon as they answer; kept per Jellyfin user, forgotten on signing out, another account or language.
 - **Up Next:** everything begun anywhere (movies and shows, audiobooks, podcasts), the latest
