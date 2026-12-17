@@ -1833,27 +1833,6 @@ class UiTest(UiBase):
             self.backend.request("/settings", {"maxage": "off"})
             self.b.js("SIMPLE = false")
 
-    def test_tip_for_a_held_ok(self):
-        self.b.js("localStorage.setItem('kino-tip-hold', '0'); tipGen = -1")
-        self.go_to_row("latest0")
-        self.b.wait_js("document.activeElement.querySelector('.tip.on')", timeout=4, msg="the tip on the tile, after a moment")
-        self.assertEqual(self.b.js("document.activeElement.querySelector('.tip').textContent"), "More options: hold OK")
-        self.b.key("ArrowRight")
-        self.assertFalse(self.b.js("!!document.querySelector('.card .tip.on')"), "gone when the focus moves on")
-        self.b.js("document.body.classList.add('pointer'); localStorage.setItem('kino-tip-hold', '0'); tipGen = -1;"
-                  "onFocus(document.activeElement)")
-        self.b.wait_js("document.activeElement.querySelector('.tip.on')", timeout=4, msg="the tip, with a mouse")
-        self.assertEqual(self.b.js("document.activeElement.querySelector('.tip').textContent"), "More options: right click",
-                         "what the mouse does for them")
-        self.b.js("document.body.classList.remove('pointer'); dropTip()")
-        self.b.js("localStorage.setItem('kino-tip-hold', '0'); tipGen = -1")
-        self.b.key("ArrowRight")
-        self.b.wait_js("document.activeElement.querySelector('.tip.on')", timeout=4, msg="once more")
-        self.b.js("openOptions(document.activeElement)")
-        self.assertFalse(self.b.js("!!document.querySelector('.card .tip.on')"), "gone once they are open")
-        self.assertEqual(self.b.js("localStorage.getItem('kino-tip-hold')"), "-1", "and never again")
-        self.b.key("Escape")
-
     def test_find_subtitles_for_a_movie(self):
         # from a movie's tile: Find Subtitles among its options
         self.b.js("navigate('search', {q: 'movie 1'})")

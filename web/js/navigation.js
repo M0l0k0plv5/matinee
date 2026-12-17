@@ -361,9 +361,6 @@ function onFocus(el) {
   const aside = $("#set-aside");
   if (aside && el.dataset.hint !== undefined) aside.textContent = el.dataset.hint;
   if (aside) sideIcon(el);
-  dropTip(el);
-  // not on a face of the cast: holding OK there has nothing of its own to offer
-  if (el.classList.contains("card") && !el.closest(".menu .tiles") && el.dataset.action !== "person") holdTip();
   if (aside) el.dataset.k === "set-effects" ? fxPreview(fxNow()) : aside.parentElement.classList.remove("fx");
   const it = reg[el.dataset.r];
   if (view.dataset.plainHero && it) {

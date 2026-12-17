@@ -44,7 +44,6 @@ reader.addEventListener("click", closeReader);
 const options = $("#options");
 let optionItems = [], optionAt = 0;
 function openOptions(el) {
-  holdTipDone();
   const it = el && reg[el.dataset.r];
   const items = [];
   if (forgotten && Date.now() < forgotten.until) items.push({ label: t("undoRemove"), run: undoForget });

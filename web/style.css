@@ -219,20 +219,6 @@ body.with-nowbar .detail :is(.row, .chips) { scroll-margin-bottom: calc(var(--no
   backdrop-filter: var(--glass-blur); border: var(--glass-edge); z-index: 47; }
 /* above the music's bar while it shows, not hidden behind it (its height: the cover and its padding) */
 #nowbar:not([hidden]) ~ #toast { bottom: calc(var(--nowbar-room) + var(--sp-4)); }
-/* The tip about a held OK (holdTip): on the focused tile's picture, over its foot (above a bar of progress), smaller and
-   quieter than a message, gone by itself */
-.card .tip { position: absolute; left: var(--sp-2); right: var(--sp-2); bottom: var(--sp-4); z-index: 2; margin: 0 auto; width: max-content;
-  max-width: calc(100% - 2 * var(--sp-2)); padding: var(--sp-2) var(--sp-4); border-radius: var(--r-md); text-align: center;
-  background: var(--glass); backdrop-filter: var(--glass-blur); border: var(--glass-edge); color: var(--text);
-  font-size: var(--t-caption); line-height: var(--lh-snug); opacity: 0; pointer-events: none; transition: opacity var(--dur-fade) ease; }
-.card .tip.on { opacity: 1; }
-.card .badge.time { transition: opacity var(--dur-fade) ease; } /* away and back as the tip comes and goes, no flicker */
-.card .art:has(.tip.on) .badge.time:not(.status) { opacity: 0; } /* a video's length stands where the tip does: away while it shows */
-/* LIVE or "upcoming" says what the tile is: it stays, the tip stands above it */
-.card .art:has(.badge.status) .tip { bottom: calc(var(--sp-4) + 1.25 * var(--t-caption2) + 2 * var(--sp-1)); }
-/* a poster is narrow: a band of glass across its foot, the text a step smaller (two lines in German, not five) */
-.card:not(.land) .tip { left: 0; right: 0; bottom: 0; width: auto; max-width: none; border-radius: 0; border-width: 1px 0 0;
-  padding: var(--sp-2) var(--sp-2) var(--sp-3); font-size: var(--t-caption2); }
 .loading { display: grid; place-items: center; height: 100vh; color: var(--muted); font-size: var(--t-headline); }
 .loading .failed { text-align: center; }
 .loading .failed .actions { justify-content: center; margin-top: var(--sp-8); }

@@ -54,8 +54,6 @@
   shut down), and the dock only the services set up. A four-digit code turns them on, chosen twice; "All Settings"
   asks for it again. Forgotten: remove `simple` from `config.json`.
 - **Help:** Settings → Using Matinee lists every key of the remote and what it does, also reached from any held OK.
-  The first few times a tile has the focus, a tip on its picture says that holding OK has more; once the options have
-  been opened, it does not come again.
 - **Status** (Settings → System → Status): how the device is doing, checked when it opens: Jellyfin with its address
   and version, Navidrome, Audiobookshelf and Podfetch if set up, the last playback, the nightly update (when it ran,
   and whether it went well), the disk's free space and whether the clock is set. A dot for each: fine, to look at, or

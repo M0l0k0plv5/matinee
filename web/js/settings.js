@@ -385,45 +385,6 @@ async function pinKey(d) {
   back(); // to the settings, built anew with them
 }
 
-// The options under a held OK are found by no one who does not know of them: a tip on the focused tile's picture the
-// first few times a tile has the focus (once a page, after a moment there), until they have been opened once. On the
-// tile, not at the screen's foot or in a corner: there it lay over another row, a page's heading or the bar of parts,
-// and it is the tile it tells of
-const TIP_KEY = "kino-tip-hold", TIP_TIMES = 6;
-let tipGen = -1, tipTimer;
-function holdTip() {
-  if (tipGen === renderGen) return;
-  tipGen = renderGen;
-  let n;
-  try { n = Number(localStorage.getItem(TIP_KEY) ?? 0); } catch { return; }
-  if (!(n >= 0 && n < TIP_TIMES)) return;
-  clearTimeout(tipTimer);
-  tipTimer = setTimeout(() => {
-    if (!document.activeElement?.classList.contains("card") || !options.hidden) return;
-    try { localStorage.setItem(TIP_KEY, String(n + 1)); } catch {}
-    const art = document.activeElement.querySelector(".art") ?? document.activeElement;
-    // the pointer in use: what the mouse does for it (a held click is a click)
-    const how = document.body.classList.contains("pointer") ? "tipRight" : "tipHold";
-    art.insertAdjacentHTML("beforeend", `<div class="tip" role="status">${esc(t(how))}</div>`);
-    const tip = art.lastElementChild;
-    requestAnimationFrame(() => tip.classList.add("on"));
-    tipTimer = setTimeout(dropTip, 4000);
-  }, 1500);
-}
-// gone after a while, and at once when the focus leaves its tile
-function dropTip(el) {
-  const tip = $(".card .tip");
-  if (!tip || el?.contains(tip)) return;
-  clearTimeout(tipTimer);
-  tip.classList.remove("on");
-  setTimeout(() => tip.remove(), 400);
-}
-function holdTipDone() {
-  clearTimeout(tipTimer);
-  dropTip();
-  try { localStorage.setItem(TIP_KEY, "-1"); } catch {}
-}
-
 function fxPreview(mode) {
   const side = $(".settings-side");
   if (!side) return;
