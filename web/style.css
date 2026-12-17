@@ -352,7 +352,7 @@ body.with-nowbar .detail :is(.row, .chips) { scroll-margin-bottom: calc(var(--no
 
 /* Shown while a page takes longer than a moment to load */
 body.busy::after {
-  content: ""; position: fixed; top: var(--edge-top); right: var(--sp-8); width: 2rem; height: 2rem; z-index: 50; /* below the top a TV may cut off */
+  content: ""; position: fixed; top: var(--edge-top); right: var(--edge); width: 2rem; height: 2rem; z-index: 50; /* within the edges a TV may cut off, in line with the page */
   border: 3px solid var(--fill-track); border-top-color: var(--text); border-radius: var(--r-round);
   animation: spin var(--dur-spin) linear infinite;
 }

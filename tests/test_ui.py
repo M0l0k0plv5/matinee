@@ -1616,6 +1616,14 @@ class UiTest(UiBase):
         time.sleep(0.6)
         self.assertGreaterEqual(self.b.js("document.activeElement.getBoundingClientRect().top"), 0, "and the first one again")
 
+    def test_busy_ring_within_the_edges(self):
+        """The busy ring at the top right keeps the page's edges, which a TV may cut off."""
+        top, right, edge = self.b.js("(() => { document.body.classList.add('busy'); const a = getComputedStyle(document.body, '::after'); "
+                                     "const r = [parseFloat(a.top), parseFloat(a.right), innerWidth * 0.045]; "
+                                     "document.body.classList.remove('busy'); return r; })()")
+        self.assertGreater(top, 50)
+        self.assertAlmostEqual(right, edge, delta=1)
+
     def test_less_motion(self):
         """Motion Less: nothing springs or glides, but the busy ring turns; the system asking for it does the same."""
         on = lambda: self.b.js("document.documentElement.classList.contains('less-motion')")
