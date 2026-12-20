@@ -88,26 +88,22 @@ function fitCoverArt(pic = [...document.querySelectorAll("#stage-art .cover-art"
 }
 addEventListener("resize", () => fitCoverArt());
 
-// A covers' wall drawn once into a canvas, blurred there: gliding, it is one finished picture the graphics chip only
-// moves, where 66 pictures under a blur were blurred anew for every frame. Laid out as a slanted grid (style.css):
+// A covers' wall drawn once into a canvas: one finished picture, sharp and standing still, in a straight grid:
 // square covers; wide: videos' pictures (16:9) and poster: posters (2:3), in their own numbers of columns. A cover
 // the server cannot deliver is left out, the others move up.
 const WALL_COLUMNS = { square: 11, poster: 13, wide: 7 }, WALL_ASPECT = { square: 1, poster: 2 / 3, wide: 16 / 9 };
 function wallCanvas(imgs, shape, box, canvas = document.createElement("canvas")) {
-  const vw = innerWidth / 100, vh = innerHeight / 100, n = WALL_COLUMNS[shape] ?? 11, gap = 0.7 * vw;
-  const w = box.clientWidth + 12 * vw, cw = (w - (n - 1) * gap) / n, ch = cw / (WALL_ASPECT[shape] ?? 1);
+  const vw = innerWidth / 100, n = WALL_COLUMNS[shape] ?? 11, gap = 0.7 * vw;
+  const w = box.clientWidth, cw = (w - (n - 1) * gap) / n, ch = cw / (WALL_ASPECT[shape] ?? 1);
   const ok = imgs.filter((i) => i.complete && i.naturalWidth);
   const rows = Math.ceil(ok.length / n), h = Math.max(rows * ch + (rows - 1) * gap, 1);
   const css = getComputedStyle(document.documentElement);
-  const blur = parseFloat(css.getPropertyValue("--wall-blur")) || 0;
   const radius = parseFloat(css.getPropertyValue("--r-sm")) * parseFloat(css.fontSize) || 0;
   canvas.width = Math.round(w);
   canvas.height = Math.round(h);
   canvas.className = `wall ${shape}${canvas.classList.contains("on") ? " on" : ""}`;
-  // turned about the middle of the screen's part of it, as the grid it replaces (12vh above and below the box)
-  canvas.style.cssText = `width:${w}px;height:${h}px;transform-origin:50% ${(box.clientHeight + 24 * vh) / 2}px`;
+  canvas.style.cssText = `width:${w}px;height:${h}px`;
   const ctx = canvas.getContext("2d");
-  ctx.filter = blur ? `blur(${blur}px)` : "none";
   ok.forEach((img, i) => {
     const x = (i % n) * (cw + gap), y = Math.floor(i / n) * (ch + gap);
     // cut to fill its place, as object-fit: cover
@@ -189,7 +185,7 @@ function nextArt(el) {
 // The covers of a wall: random albums, the books added last; kept for a while, so going along the tiles is quick
 const WALL_SIZE = 66, WALL_UNIQUE = 24, wallCache = new Map();
 // A wall of fewer pictures than places: each place takes one from a shuffled round of them, never the one beside it, above
-// it or above it at a slant (the wall is slanted: those are neighbours too). The list repeated as it was put the same
+// it or above it at a slant (those are near enough to be seen as the same twice). The list repeated as it was put the same
 // picture in a column wherever its length met the number of columns (seven begun on Up Next's seven: stripes).
 function wallOrder(urls, cols) {
   const out = [];

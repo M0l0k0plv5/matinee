@@ -238,6 +238,8 @@ async function runAllSearch(q) {
 // time: movies and shows not watched yet, albums, audiobooks not begun, new episodes not heard. Its hint is there until
 // they come, and stays if they do not (the server away); the search of everything shows one row of each app's
 const SUGGEST_ROW = 4; // a row of cards on the search's right
+const SUGGEST_ROW_WIDE = 3; // and of videos, wider
+const WIDE_SUGGEST = new Set(); // the searches of everything's parts showing videos: none here
 let suggestRun = 0; // each run counted: suggestions for an older one (letters typed since) are not shown
 const SUGGEST = {
   search: async (n) => (await api(`/Items?userId=${USER}&Recursive=true&IncludeItemTypes=Movie,Series&Filters=IsUnplayed&SortBy=Random&Limit=${n}&${FIELDS}`))
@@ -286,12 +288,14 @@ async function searchSuggestions(box, hint) {
       absState?.configured && ["books", "booksearch"], pfState?.configured && ["podcasts", "podsearch"]].filter(Boolean);
     let first = true;
     await Promise.allSettled(parts.map(async ([id, from]) => {
-      const cards = await SUGGEST[from](SUGGEST_ROW).catch(() => []);
+      // videos in the wide grid, as in the results: in the posters' narrow columns they lay over each other
+      const wide = WIDE_SUGGEST.has(id), n = wide ? SUGGEST_ROW_WIDE : SUGGEST_ROW;
+      const cards = await SUGGEST[from](n).catch(() => []);
       if (!still() || !cards.length) return;
       if (first) box.innerHTML = parts.map(([p]) => `<section class="all-part suggested" id="sug-${p}"></section>`).join("");
       first = false;
       const at = $(`#sug-${id}`);
-      if (at) at.innerHTML = `<h2 class="results-title">${esc(partName(id))}</h2><div class="grid">${cards.slice(0, SUGGEST_ROW).join("")}</div>`;
+      if (at) at.innerHTML = `<h2 class="results-title">${esc(partName(id))}</h2><div class="grid${wide ? " wide" : ""}">${cards.slice(0, n).join("")}</div>`;
     }));
     if (still() && !first) keep();
     return;

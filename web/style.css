@@ -218,7 +218,7 @@ body.with-nowbar .detail :is(.row, .chips) { scroll-margin-bottom: calc(var(--no
 .library-grid:not(.wide) .card { contain-intrinsic-size: auto var(--poster-w) auto calc(var(--poster-w) * 1.5 + 1rem + 1.98rem * var(--t-scale)); }
 
 #toast { position: fixed; bottom: var(--sp-12); left: 50%; transform: translateX(-50%); background: var(--glass); padding: var(--sp-4) var(--sp-8); border-radius: var(--r-pill); font-size: var(--t-callout);
-  backdrop-filter: var(--glass-blur); border: var(--glass-edge); z-index: 47; }
+  backdrop-filter: var(--glass-blur); border: var(--glass-edge); box-shadow: var(--liquid-rim); z-index: 47; }
 /* above the music's bar while it shows, not hidden behind it (its height: the cover and its padding) */
 #nowbar:not([hidden]) ~ #toast { bottom: calc(var(--nowbar-room) + var(--sp-4)); }
 .loading { display: grid; place-items: center; height: 100vh; color: var(--muted); font-size: var(--t-headline); }
@@ -258,11 +258,14 @@ body.with-nowbar .detail :is(.row, .chips) { scroll-margin-bottom: calc(var(--no
 .query .caret { display: inline-block; width: 0.15rem; height: 2.2rem; margin-left: var(--sp-1); vertical-align: -0.3rem; background: var(--text); animation: blink var(--dur-tick) steps(1) infinite; }
 .query .caret.mid { margin: 0 0.05rem; } /* between two letters: no gap opened there */
 @keyframes blink { 50% { opacity: 0; } }
-.keys { display: grid; grid-template-columns: repeat(6, 1fr); gap: var(--sp-2);
+/* the keyboard one pane of glass like the settings' groups, its keys lying in it without a rim of their own */
+.keys { display: grid; grid-template-columns: repeat(6, 1fr); gap: var(--sp-2); box-sizing: border-box; padding: var(--sp-3);
+  border-radius: calc(var(--r-sm) + var(--sp-3)); background: var(--glass-light); border: var(--glass-edge);
+  box-shadow: var(--liquid-rim), 0 1.2rem 3rem rgba(0, 0, 0, 0.35);
   max-width: calc((100vh - 15.6rem) * 6 / 7); } /* one row more (the marks): a little narrower, so it still fits */ /* square keys as wide as the column, but never taller than the screen */
 .key {
   outline: none; display: grid; place-items: center; aspect-ratio: 1; border-radius: var(--r-sm);
-  font-size: var(--t-headline); font-weight: var(--w-semibold); color: var(--muted); background: var(--glass-btn); box-shadow: var(--glass-btn-rim); transition: transform var(--dur-focus) var(--spring), background var(--dur-fast);
+  font-size: var(--t-headline); font-weight: var(--w-semibold); color: var(--muted); background: var(--glass-key); transition: transform var(--dur-focus) var(--spring), background var(--dur-fast);
 }
 .key.wide { grid-column: span 2; aspect-ratio: auto; padding: var(--sp-3) 0; font-size: var(--t-callout); }
 .keys.shifted .key:not(.wide) { text-transform: uppercase; }
@@ -368,7 +371,7 @@ body.busy::after {
 #options { position: fixed; inset: 0; z-index: 45; background: var(--scrim-45); }
 #options[hidden] { display: none; }
 #options .options-box { position: absolute; right: var(--pad); bottom: var(--sp-12); min-width: 24rem; max-width: calc(40 * var(--u)); padding: var(--sp-4);
-  border-radius: var(--r-lg); background: var(--glass); backdrop-filter: var(--glass-blur); border: var(--glass-edge); }
+  border-radius: var(--r-lg); background: var(--glass); backdrop-filter: var(--glass-blur); border: var(--glass-edge); box-shadow: var(--liquid-rim); }
 #options h2 { margin: var(--sp-2) var(--sp-4) var(--sp-3); font-size: var(--t-callout); color: var(--muted); font-weight: var(--w-regular);
   white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 #options .opt { padding: var(--sp-3) var(--sp-4); border-radius: var(--r-sm); font-size: var(--t-body); transition: background var(--dur-fast), color var(--dur-fast); }
@@ -377,7 +380,7 @@ body.busy::after {
 #volume { position: fixed; right: var(--pad); bottom: var(--sp-12); z-index: 46; }
 #volume[hidden] { display: none; }
 #volume .volume-box { display: flex; align-items: center; gap: var(--sp-5); min-width: 26rem; padding: var(--sp-5) var(--sp-6);
-  background: var(--glass); border-radius: var(--r-lg); backdrop-filter: var(--glass-blur); border: var(--glass-edge); }
+  background: var(--glass); border-radius: var(--r-lg); backdrop-filter: var(--glass-blur); border: var(--glass-edge); box-shadow: var(--liquid-rim); }
 #volume h2 { margin: 0; font-size: var(--t-callout); font-weight: var(--w-regular); color: var(--muted); }
 #volume .volume-bar { flex: 1; height: 0.5rem; border-radius: var(--r-pill); background: var(--fill); overflow: hidden; }
 #volume .volume-bar i { display: block; height: 100%; background: var(--accent); transform-origin: left; transition: transform var(--dur-fast); }
@@ -394,10 +397,16 @@ body:has(#nowbar:not([hidden])) .settings { padding-bottom: var(--sp-28); } /* a
 /* The settings: lines in a column, the name and on the right what it is set to */
 .settings-part { margin: var(--sp-10) var(--pad) var(--sp-3); font-size: var(--t-headline); font-weight: var(--w-semibold); color: var(--muted); }
 .slist + .slist { margin-top: var(--sp-10); } /* groups without a heading of their own (the settings' first page) */
-.slist { display: flex; flex-direction: column; gap: var(--sp-1); margin: 0 var(--pad); }
+/* each group one pane of glass like the dock (its lit rim, no blur: the pane moves with the page), its lines lying in it
+   divided by a hairline */
+.slist { display: flex; flex-direction: column; margin: 0 var(--pad); padding: var(--sp-2);
+  border-radius: calc(var(--r-lg) + var(--sp-2)); background: var(--glass-light); border: var(--glass-edge);
+  box-shadow: var(--liquid-rim), 0 1.2rem 3rem rgba(0, 0, 0, 0.35); }
 .srow { outline: none; display: flex; align-items: center; justify-content: space-between; gap: var(--sp-8);
-  padding: var(--sp-4) var(--sp-6); border-radius: var(--r-lg); background: var(--glass-btn); box-shadow: var(--glass-btn-rim); font-size: var(--t-body);
+  padding: var(--sp-4) var(--sp-6); border-radius: var(--r-lg); font-size: var(--t-body);
   transition: transform var(--dur-focus) var(--spring), background var(--dur-fast); }
+.srow + .srow:not(:focus) { box-shadow: inset 0 1px 0 rgba(246, 241, 234, 0.08); }
+.srow:focus + .srow { box-shadow: none; } /* the line under the focused one would cut into its shadow */
 .srow .sval { color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .srow[data-action="choose"] .sval::after, .srow[data-action="wxplace"] .sval::after, .srow[data-action="bluetooth"] .sval::after,
 .srow[data-action="settingspart"] .sval::after, .srow[data-action="libcheck"] .sval::after,
@@ -515,7 +524,7 @@ body:has(#nowbar:not([hidden])) .settings { padding-bottom: var(--sp-28); } /* a
    spare, never breaking a line in two (a server's state stays on one line) */
 .menu .shelf .status .panels { display: flex; align-items: stretch; gap: var(--sp-5); padding: 0 var(--pad) var(--sp-4); flex-wrap: nowrap; }
 .menu .shelf .status .panel { flex: 0 1 auto; width: calc-size(max-content, max(19rem, size)); padding: var(--sp-5) var(--sp-6); border-radius: calc(var(--r-lg) + var(--sp-2));
-  background: var(--glass-light); backdrop-filter: var(--bar-blur, var(--glass-blur)); border: var(--glass-edge); box-shadow: var(--glass-rim); }
+  background: var(--glass-light); backdrop-filter: var(--bar-blur, var(--glass-blur)); border: var(--glass-edge); box-shadow: var(--liquid-rim); }
 /* and at the top the time, as a lock screen: large and light, the date and the weather under it */
 #stage-title .device-time { font-size: calc(var(--t-display) / var(--t-scale) * 1.6); /* as large with large text: it is huge already */ font-weight: var(--w-light); line-height: 1;
   letter-spacing: var(--track-tight); font-variant-numeric: tabular-nums; }
@@ -639,14 +648,11 @@ body:has(#nowbar:not([hidden])) .settings { padding-bottom: var(--sp-28); } /* a
 #stage-title .title { margin: 0; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
 #stage-title.shown { animation: fade-in var(--dur-fade) ease-out; }
 @keyframes fade-in { from { opacity: 0; } }
-/* the covers' wall: a slanted grid of them, dimmer than a picture, so it stays in the background */
-#stage-art .wall { position: absolute; top: -12vh; left: -6vw; transform: rotate(-6deg); opacity: 0; transition: opacity var(--dur-fade-slow) ease; }
+/* the covers' wall: a straight grid of them, sharp and standing still, dim enough to stay in the background
+   (drawn once into a canvas, wallCanvas in art.js) */
+#stage-art .wall { position: absolute; top: 0; left: 0; opacity: 0; transition: opacity var(--dur-fade-slow) ease; }
 #stage-art .wall.on { opacity: var(--wall-dim); }
-/* a light blur keeps it a background, not a second set of tiles: drawn into it once (wallCanvas in views.js) */
 #stage-art .wall.wide.on { opacity: var(--wall-dim-wide); } /* videos' pictures are louder than covers: dimmer */
-/* the wall glides slowly while it stands, as Jellyfin's pictures come closer */
-#stage-art .wall { animation: wall-drift var(--dur-wall-drift) linear forwards; }
-@keyframes wall-drift { from { transform: rotate(-6deg) translateY(0); } to { transform: rotate(-6deg) translateY(var(--wall-drift)); } }
 /* one title focused (an album, a book): its cover alone, large and sharp at the top right, as a film's picture */
 /* below the bar at the top (its edge, its tabs' line and padding, a gap), and never into the left side where the
    title and its text stand: as wide as fits right of them, so a window narrower than a TV gets a smaller card */
@@ -758,7 +764,7 @@ body:has(#nowbar:not([hidden])) .settings { padding-bottom: var(--sp-28); } /* a
 /* the bar at the bottom while music plays elsewhere in Matinee */
 #nowbar { position: fixed; left: 50%; bottom: var(--nowbar-bottom); transform: translateX(-50%); z-index: 30; display: flex; align-items: center; gap: var(--sp-4);
   min-width: 26rem; max-width: calc(60 * var(--u)); padding: var(--sp-2) var(--sp-6) var(--sp-2) var(--sp-2); border-radius: var(--r-lg); overflow: hidden;
-  background: var(--glass); backdrop-filter: var(--glass-blur); border: var(--glass-edge);
+  background: var(--glass); backdrop-filter: var(--glass-blur); border: var(--glass-edge); box-shadow: var(--liquid-rim);
   transition: transform var(--dur-focus) var(--spring), background var(--dur-fast); } /* lifted as a button; its shadow at once, as a tile's: animated over the glass it was painted anew every frame */
 /* down from a page's last row: lifted like a button, OK opens Now Playing */
 #nowbar:focus { background: var(--accent); color: var(--focus-ink); transform: translateX(-50%) scale(var(--focus-scale-sm));
@@ -872,8 +878,8 @@ body:has(#view > .menu) #nowbar { display: none; }
    film's or show's own picture on its page and on Jellyfin's start (stageArt's own), standing still */
 .plain #stage-art:not(.own) { display: none; }
 .plain #stage-art > img { animation: none; will-change: auto; }
-/* Light effects (see tokens.css): the big picture and the covers' wall stand still */
-.light #stage-art > img, .light #stage-art .wall { animation: none; will-change: auto; }
+/* Light effects (see tokens.css): the big picture stands still (the covers' wall always does) */
+.light #stage-art > img { animation: none; will-change: auto; }
 /* Less motion (the setting "motion", or the system asking for it: useMotion): the same pages, without the springs and
    slides; the busy rings keep turning: they say that something is still coming, and a slow turn moves nothing else */
 .less-motion *, .less-motion *::before, .less-motion *::after { transition-duration: 0.01ms !important; animation-duration: 0.01ms !important;

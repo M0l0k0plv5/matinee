@@ -87,7 +87,7 @@
   --glass-light: rgba(246, 241, 234, 0.1);
   /* behind the settings' tile: graphite, lit softly from the top left, as the settings' own icon */
   --calm: radial-gradient(130% 100% at 15% 0%, #48413a 0%, #26221e 45%, #131110 100%);
-  --glass-rim: inset 0 1px 0 rgba(246, 241, 234, 0.28), inset 0 -1px 0 rgba(246, 241, 234, 0.06);
+  --glass-key: rgba(246, 241, 234, 0.07);  /* a key lying in the keyboard's pane: a shade lighter, no rim */
   /* the dock's liquid glass: less blur than the frosted, so what lies behind it shows, bent at its rim (index.html: #liquid);
      its light runs along the rim, brightest at the top left, where the room's light falls on it */
   --liquid-blur: blur(4px) saturate(1.8) url(#liquid);
@@ -204,11 +204,8 @@
   --intro-arrive: 1.2;           /* from this much larger, and settles */
   --dur-drift: 30s;              /* the big picture at the top coming slowly closer */
   --drift-scale: 1.06;
-  --wall-drift: -8vh;
-  --dur-wall-drift: 60s;         /* slower than a picture: many small ones moving catch the eye more */
-  --wall-dim: 0.2;             /* dim, so the dock, the tiles and the text stand out before it */
-  --wall-dim-wide: 0.15;
-  --wall-blur: 4px;            /* soft enough to stay a background, the covers still known */
+  --wall-dim: 0.13;            /* sharp, so dimmer: the dock, the tiles and the text stand out before it */
+  --wall-dim-wide: 0.1;
 }
 
 /* The setting "size": close at a desk (a Mac, a laptop) everything three quarters as large as on a television seen
@@ -226,9 +223,6 @@
   --glass-btn-sel: rgba(84, 77, 70, 0.92);
   --glass-blur: none;
   --liquid-blur: none;  /* neither the dock's bending */
-  --wall-blur: 0px;
-  --wall-dim: 0.16;
-  --wall-dim-wide: 0.12;
   --dur-focus: 0.18s;
   --dur-glide-fast: 0.24s;
   --dur-glide: 0.26s;
