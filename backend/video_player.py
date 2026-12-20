@@ -294,6 +294,10 @@ class Player(Tracks):
                 *(SUB_BOX if setting("substyle") == "box" else []),
                 *audio_delay(audio_output()),  # a Bluetooth speaker's lag, as set for it
                 "--force-window=immediate",  # a window at once, with the turning ring of kino.lua until the picture
+                # a few seconds in hand before it plays, at the start and after a jump (resumed, skipped): started on
+                # the first bytes, it stumbled a moment later when the next ones came late; after running dry, as
+                # many again before it goes on, not one second and dry again
+                "--cache-pause-initial=yes", "--cache-pause-wait=3",
                 f"--osd-fonts-dir={WEB / 'fonts'}",  # Allo, the UI's font, for the player's texts too
                 f"--script-opts-append=kino-ends={t('ends', time='%H:%M')}",  # "Ends at 23:41" in the bar (kino.lua)
                 f"--script-opts-append=kino-natural={'yes' if natural_scroll() else 'no'}",  # the wheel's volume turned round
