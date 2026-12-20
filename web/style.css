@@ -108,9 +108,6 @@ body.with-nowbar .home .rows { --bar-room: var(--nowbar-room);
 /* The focus lifts a tile, a shadow under it, and frames its picture in Matinee's sage */
 .card:focus { transform: scale(var(--focus-scale)); z-index: 2; }
 .card:focus .art { box-shadow: 0 0 0 var(--frame-gap) var(--bg), 0 0 0 calc(var(--frame-gap) + var(--frame)) var(--accent), var(--shadow-focus); }
-/* in a grid of covers (a library, the albums) the others step back while one is focused: which one it is at a glance */
-.grid .card .art { transition: opacity var(--dur-fast); }
-.grid:has(> .card:focus) > .card:not(:focus) .art { opacity: var(--unfocused-dim); }
 .card:focus .label { color: var(--text); }
 
 .progress { position: absolute; left: var(--sp-2); right: var(--sp-2); bottom: var(--sp-2); height: 0.3rem; border-radius: var(--r-pill); overflow: hidden;
@@ -127,7 +124,7 @@ body.with-nowbar .home .rows { --bar-room: var(--nowbar-room);
 .actions { display: flex; flex-wrap: wrap; gap: var(--sp-4); margin-top: var(--sp-6); }
 .btn {
   border: 0; outline: none; font: inherit; font-size: var(--t-body); font-weight: var(--w-semibold); color: var(--text);
-  background: var(--glass-btn); box-shadow: var(--glass-btn-rim); backdrop-filter: var(--glass-btn-blur); padding: var(--sp-3) var(--sp-6); border-radius: var(--r-pill);
+  background: var(--glass-btn); box-shadow: var(--glass-btn-rim); padding: var(--sp-3) var(--sp-6); border-radius: var(--r-pill);
   display: inline-flex; align-items: center; gap: var(--sp-3); transition: transform var(--dur-focus) var(--spring), background var(--dur-fast);
   white-space: nowrap; /* a pill holds one line */
 }
@@ -158,8 +155,7 @@ body.with-nowbar .home .rows { --bar-room: var(--nowbar-room);
 .chips { display: flex; gap: var(--sp-3); padding: 0 var(--pad); margin-bottom: var(--sp-2); }
 .chip { outline: none; padding: var(--sp-2) var(--sp-5); border-radius: var(--r-pill); background: var(--glass-btn); box-shadow: var(--glass-btn-rim); font-size: var(--t-callout); color: var(--muted); transition: transform var(--dur-focus) var(--spring), background var(--dur-fast), color var(--dur-fast); }
 .chip.sel { color: var(--text); background: var(--glass-btn-sel); }
-.chip.lib { display: inline-flex; align-items: center; gap: var(--sp-3); color: var(--text); flex-shrink: 0; white-space: nowrap; backdrop-filter: var(--glass-btn-blur); }
-.bar .chip { backdrop-filter: var(--glass-btn-blur); } /* a library's sorting: over its newest picture too */
+.chip.lib { display: inline-flex; align-items: center; gap: var(--sp-3); color: var(--text); flex-shrink: 0; white-space: nowrap; }
 /* the buttons at the top of a start (a part's sections): as many lines as they need, all of them in
    view, not a strip running off the screen's edge; up and down go from line to line */
 .libs .chips { flex-wrap: wrap; row-gap: var(--sp-3); padding-top: var(--sp-2); padding-bottom: var(--sp-2); }
@@ -564,14 +560,19 @@ body:has(#nowbar:not([hidden])) .settings { padding-bottom: var(--sp-28); } /* a
 .menu .tiles .card.land { width: var(--tile-w); }
 /* each tile is its service's app icon: its colors edge to edge, the logo large on them, and what
    it holds only on the shelf above (a fan in the tile told the same twice and made the logo jump aside) */
-.menu .tiles .card .art { aspect-ratio: 5 / 3; background: var(--icon-face); border-radius: var(--r-lg); }
-.menu .tiles [data-k=menu-next] .art { background: var(--app-next); }
-.menu .tiles [data-k=menu-jellyfin] .art { background: var(--app-jellyfin); }
-.menu .tiles [data-k=menu-music] .art { background: var(--app-navidrome); }
-.menu .tiles [data-k=menu-books] .art { background: var(--app-books); }
-.menu .tiles [data-k=menu-podcasts] .art { background: var(--app-podcasts); }
-.menu .tiles [data-k=menu-tv] .art { background: var(--app-tv); }
-.menu .tiles [data-k=menu-search] .art { background: var(--app-search); }
+/* a service's own colour glows up from below its tile as a light, more of it with the focus (tokens.css: --glow-…) */
+.menu .tiles .card { --glow: transparent; --face: var(--icon-face); }
+.menu .tiles .card .art { aspect-ratio: 5 / 3; border-radius: var(--r-lg);
+  background: radial-gradient(130% 95% at 50% 125%, color-mix(in srgb, var(--glow) 60%, transparent), transparent 72%), var(--face); }
+.menu .tiles .card:focus .art {
+  background: radial-gradient(140% 110% at 50% 125%, color-mix(in srgb, var(--glow) 85%, transparent), transparent 78%), var(--face); }
+.menu .tiles [data-k=menu-next] { --face: var(--app-next); }
+.menu .tiles [data-k=menu-jellyfin] { --glow: var(--glow-jellyfin); --face: var(--app-service); }
+.menu .tiles [data-k=menu-music] { --glow: var(--glow-navidrome); --face: var(--app-service); }
+.menu .tiles [data-k=menu-books] { --glow: var(--glow-books); --face: var(--app-service); }
+.menu .tiles [data-k=menu-podcasts] { --glow: var(--glow-podcasts); --face: var(--app-service); }
+.menu .tiles [data-k=menu-tv] { --glow: var(--glow-tv); --face: var(--app-service); }
+.menu .tiles [data-k=menu-search] { --face: var(--app-search); }
 /* the tile of what plays: its cover over the symbol, dimmed while paused */
 .menu .tiles .art img.now { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; border-radius: inherit; z-index: 1; }
 .menu .tiles .art.paused img.now { filter: brightness(0.55); }
@@ -590,7 +591,7 @@ body:has(#nowbar:not([hidden])) .settings { padding-bottom: var(--sp-28); } /* a
 .menu .tiles .card .ring.paused { opacity: 0.5; }
 .menu .tiles .card .ring.paused::before { animation-play-state: paused; }
 @keyframes ring-spin { from { transform: translate(-50%, -50%) rotate(0deg); } to { transform: translate(-50%, -50%) rotate(360deg); } }
-.menu .tiles [data-k=menu-settings] .art { background: var(--app-settings); }
+.menu .tiles [data-k=menu-settings] { --face: var(--app-settings); }
 .menu .tiles .card .art .ph.icon svg, .menu .tiles .card:focus .art .ph.icon svg { fill: #fff; }
 .menu .tiles [data-k=menu-settings] .art .ph.icon svg { fill: var(--app-settings-ink); }
 /* the symbols all the same height (the services' logos are round, three-cornered or wide), in the middle */
