@@ -67,7 +67,6 @@
   --badge-light: rgba(246, 241, 234, 0.9);
   --line: rgba(246, 241, 234, 0.09);   /* the thin edge of glass */
   --frame: 0.26rem;              /* the sage frame round a focused tile's picture */
-  --frame-gap: 0.14rem;          /* a seam of the dark between it and the picture: clear on light and greenish covers too */
   /* black over the picture: shades and scrims, from lightest to darkest */
   --scrim-30: rgba(0, 0, 0, 0.3);
   --scrim-45: rgba(0, 0, 0, 0.45);

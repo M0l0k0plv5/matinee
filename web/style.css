@@ -107,7 +107,7 @@ body.with-nowbar .home .rows { --bar-room: var(--nowbar-room);
 .card .label, .card .sub { position: relative; }
 /* The focus lifts a tile, a shadow under it, and frames its picture in Matinee's sage */
 .card:focus { transform: scale(var(--focus-scale)); z-index: 2; }
-.card:focus .art { box-shadow: 0 0 0 var(--frame-gap) var(--bg), 0 0 0 calc(var(--frame-gap) + var(--frame)) var(--accent), var(--shadow-focus); }
+.card:focus .art { box-shadow: 0 0 0 var(--frame) var(--accent), var(--shadow-focus); }
 .card:focus .label { color: var(--text); }
 
 .progress { position: absolute; left: var(--sp-2); right: var(--sp-2); bottom: var(--sp-2); height: 0.3rem; border-radius: var(--r-pill); overflow: hidden;
@@ -599,7 +599,7 @@ body:has(#nowbar:not([hidden])) .settings { padding-bottom: var(--sp-28); } /* a
    keyline (a full circle's height) times its optical factor (core.js: --optical) */
 .menu .tiles .card .art .ph.icon svg { --keyline: 54.5%; width: auto; height: calc(var(--keyline) * var(--optical, 1)); }
 /* with the focus framed in sage, as every tile (the sage apart from it by a hair of the dark) */
-.menu .tiles .card:focus .art { box-shadow: 0 0 0 var(--frame-gap) var(--bg), 0 0 0 calc(var(--frame-gap) + var(--frame)) var(--accent), var(--shadow-focus); }
+.menu .tiles .card:focus .art { box-shadow: 0 0 0 var(--frame) var(--accent), var(--shadow-focus); }
 /* the settings are no service: as large as the others, set off by a thin line */
 .menu .tiles .card.land.aux { position: relative; margin-left: var(--sp-4); }
 .menu .tiles .card.aux::before { content: ""; position: absolute; top: 18%; left: calc(-1 * (var(--sp-4) + var(--gap-dock)) / 2);

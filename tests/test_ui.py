@@ -3059,10 +3059,15 @@ class UiBooksTest(UiBase):
                                                          {"id": "lib2", "name": "Radio Plays", "mediaType": "book"}])
         self.b.js("navigate('books')")
         self.b.wait_js("current.name === 'books' && document.querySelector('.music-home .grid .card')", msg="its books")
-        self.assertEqual(self.texts(".music-home .libs .chip"), ["Stories", "Not Heard"],
+        self.assertEqual(self.texts(".music-home .libs .chip"), ["All Audiobooks", "Not Heard"],
                          "buttons as on every start: the library (its sorting) and what is not heard yet")
         self.assertEqual(self.texts(".music-home .row h2"), ["Continue Listening", "Stories"])
         self.assertEqual(self.focus(), "bsec-0")
+        self.b.wait_js("$('#hero .kicker')?.textContent === 'Stories'", msg="the library's own name above, whose books they are")
+        self.b.key("Enter")
+        self.b.wait_js("current.name === 'booklib' && $('.grid-page h1')?.textContent === 'Stories 3'", msg="the library, by its name")
+        self.b.key("Escape")
+        self.b.wait_js("current.name === 'books' && document.activeElement?.dataset.k === 'bsec-0'", msg="back")
         self.b.js("focusEl($('[data-k=bsec-1]'))")
         self.b.key("Enter")
         self.b.wait_js("current.name === 'booklib' && $('.grid-page h1')?.textContent === 'Stories 2'", msg="the books not heard")

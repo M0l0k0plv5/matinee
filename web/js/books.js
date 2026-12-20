@@ -178,7 +178,9 @@ Object.assign(views, {
     // below does not), and with one library the books not heard yet, what is looked for most
     const tiles = [...(playing?.book ? [[{ Id: "nowplaying", Name: t("nowPlaying"), Type: "NowPlaying" },
         "msection"]] : []),
-      ...libs.map((l, i) => [{ Id: l.id, Name: l.name, Type: "Books", icon: "Book", wall: wallOf(latest[i]) }, "blib"]),
+      // one library alone: "All Audiobooks" as "All Podcasts", its own name (often whose books they are) above it
+      ...libs.map((l, i) => [{ Id: l.id, Name: one ? t("allBooks") : l.name, Type: "Books", icon: "Book", title: l.name,
+        ...(one && one.name !== t("allBooks") ? { kicker: one.name } : {}), wall: wallOf(latest[i]) }, "blib"]),
       ...(one ? [[{ Id: one.id, Name: t("unheard"), Type: "Books", icon: "Unheard", unplayed: true, title: one.name, kicker: one.name,
         wall: wallOf(latest[0].filter((b) => !bookProgress.get(b.id)?.finished)) }, "blib"]] : [])];
     let html = libChips(tiles.map(([x, action], i) => libChip(x, `bsec-${i}`, action)));
