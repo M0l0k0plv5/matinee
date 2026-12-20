@@ -66,7 +66,9 @@
   --fill-sel: rgba(246, 241, 234, 0.24);
   --badge-light: rgba(246, 241, 234, 0.9);
   --line: rgba(246, 241, 234, 0.09);   /* the thin edge of glass */
-  --frame: 0.2rem;               /* the sage frame round a focused tile's picture */
+  --frame: 0.26rem;              /* the sage frame round a focused tile's picture */
+  --frame-gap: 0.14rem;          /* a seam of the dark between it and the picture: clear on light and greenish covers too */
+  --unfocused-dim: 0.55;         /* the other covers of a grid while one of them is focused */
   /* black over the picture: shades and scrims, from lightest to darkest */
   --scrim-30: rgba(0, 0, 0, 0.3);
   --scrim-45: rgba(0, 0, 0, 0.45);
@@ -94,6 +96,12 @@
   --liquid-bend: 0.55;           /* how far the rim bends the picture: a share of the rim's width */
   --liquid-rim: inset 1px 1px 0 rgba(246, 241, 234, 0.34), inset -1px -1px 0 rgba(246, 241, 234, 0.1),
     inset 0 0 1.2rem rgba(246, 241, 234, 0.05);
+  /* buttons, chips, the settings' lines: small slabs of the dock's glass, its light along their rim; blurred behind
+     only where they lie on pictures (a part's start, a title's page), elsewhere the blur would show nothing but cost */
+  --glass-btn: var(--glass-light);
+  --glass-btn-sel: rgba(246, 241, 234, 0.22);  /* the one chosen of a few (a sorting, a season) */
+  --glass-btn-rim: inset 1px 1px 0 rgba(246, 241, 234, 0.3), inset -1px -1px 0 rgba(246, 241, 234, 0.08);
+  --glass-btn-blur: var(--bar-blur, var(--glass-blur));
   /* the dock's tiles: the services all of one dark (they are known by their symbols, none louder than another), Matinee's
      own beside them set apart: Up Next with a breath of the focus's sage, Search and Settings a lighter graphite */
   --app-service: linear-gradient(160deg, #2e2a27, #181614);
@@ -216,6 +224,7 @@
 :root.light {
   --glass: rgba(32, 29, 26, 0.88);  /* not tinted by the picture: without the blur the plain warm dark */
   --glass-light: rgba(56, 51, 46, 0.85);
+  --glass-btn-sel: rgba(84, 77, 70, 0.92);
   --glass-blur: none;
   --liquid-blur: none;  /* neither the dock's bending */
   --wall-blur: 0px;

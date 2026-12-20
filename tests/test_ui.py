@@ -3052,13 +3052,23 @@ class UiBooksTest(UiBase):
         self.assertEqual(self.cards(), ["Folge 2: The Second", "Folge 10: The Tenth"])
 
     def test_a_single_library_is_the_start(self):
+        self.abs.progress["bk1"] = {"currentTime": 10.0, "progress": 1, "isFinished": True}
+        self.addCleanup(self.abs.progress.pop, "bk1", None)
         self.abs.libraries = self.abs.libraries[:1]
         self.addCleanup(setattr, self.abs, "libraries", [{"id": "lib1", "name": "Stories", "mediaType": "book"},
                                                          {"id": "lib2", "name": "Radio Plays", "mediaType": "book"}])
         self.b.js("navigate('books')")
         self.b.wait_js("current.name === 'books' && document.querySelector('.music-home .grid .card')", msg="its books")
-        self.assertFalse(self.b.js("!!$('[data-k^=bsec-]')"), "no button for the one library")
+        self.assertEqual(self.texts(".music-home .libs .chip"), ["Stories", "Not Heard"],
+                         "buttons as on every start: the library (its sorting) and what is not heard yet")
         self.assertEqual(self.texts(".music-home .row h2"), ["Continue Listening", "Stories"])
+        self.assertEqual(self.focus(), "bsec-0")
+        self.b.js("focusEl($('[data-k=bsec-1]'))")
+        self.b.key("Enter")
+        self.b.wait_js("current.name === 'booklib' && $('.grid-page h1')?.textContent === 'Stories 2'", msg="the books not heard")
+        self.assertTrue(self.b.js("!!$('[data-k=opt-unplayed-1].sel')"), "its filter chosen on the library's page")
+        self.b.key("Escape")
+        self.b.wait_js("current.name === 'books' && document.activeElement?.dataset.k === 'bsec-1'", msg="back on its button")
         self.assertEqual(self.texts(".music-home .grid .card .label"), ["Folge 1: The First", "Folge 2: The Second", "Folge 10: The Tenth"],
                          "all of them, in their order")
         self.b.js("focusEl($('.music-home .grid .card'))")
@@ -4449,6 +4459,17 @@ class UiPodcastsTest(UiBase):
         self.b.wait_js("current.name === 'podcast'", msg="a followed one opens its page")
         self.assertEqual(self.b.js("chartCountries('de').map((c) => chartLanguage(c, 'de'))"), ["Deutsch", "Englisch"],
                          "in German: the German ones, then the English")
+
+    def test_an_episode_playing_is_put_first(self):
+        self.addCleanup(self.b.js, "musicState = { active: false, queue: [] }")
+        self.b.js("musicPoll = () => {}; musicState = {active: true, index: 0, queue: [{id: 's1', title: 'A Song', artist: 'Someone'}]}")
+        self.b.js("navigate('podcasts')")
+        self.b.wait_js("current.name === 'podcasts' && $('.music-home .card')", msg="the podcasts' start")
+        self.assertEqual(self.texts(".music-home .libs .chip"), ["All Podcasts", "Discover"], "a song: not here")
+        self.b.js("musicState.queue[0].podcast = 111; navigate('podcasts')")
+        self.b.wait_js("current.name === 'podcasts' && $('[data-k=pcat-now]')", msg="an episode: first")
+        self.assertEqual(self.texts(".music-home .libs .chip"), ["Now Playing", "All Podcasts", "Discover"])
+        self.assertEqual(self.b.js("$('#hero h1')?.textContent ?? $('#hero').textContent.trim()"), "Now Playing")
 
     def test_categories(self):
         self.b.js("navigate('podcasts')")

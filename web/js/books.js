@@ -166,18 +166,22 @@ Object.assign(views, {
     if (!s.ready) return serviceSignIn("audiobookshelf", s.configured ? s.error || "abs_unreachable" : "abs_not_configured");
     const [libs, begun] = await Promise.all([abs("/api/libraries").then((r) => (r.libraries ?? []).map((l) => ({ ...l, name: libName(l.name, "books") }))),
       abs("/api/me/items-in-progress").then((r) => books(r.libraryItems ?? [])), loadBookProgress(), loadHidden()]);
-    // one library only: its books are the start, all of them, rather than a button to it and its newest
+    // one library only: its books are the start, all of them, below its button
     const one = libs.length === 1 ? libs[0] : null;
     const latest = await Promise.all(libs.map((l) => one
       ? abs(`/api/libraries/${l.id}/items?minified=1&limit=5000`).then((r) => sortBooks(books(r.results ?? [])))
       : abs(`/api/libraries/${l.id}/items?limit=20&sort=addedAt&desc=1&minified=1`).then((r) => books(r.results ?? []))));
     // a book playing leads the way back to it; music has its own tab at the top and its own start
     const playing = musicState.active && musicState.queue?.[musicState.index];
+    const wallOf = (xs) => xs.filter((b) => b.cover).map((b) => bookCover(b, tileWidth(0.1)));
+    // the buttons at the top, as on every start: each library (one alone too: its page sorts and filters, the grid
+    // below does not), and with one library the books not heard yet, what is looked for most
     const tiles = [...(playing?.book ? [[{ Id: "nowplaying", Name: t("nowPlaying"), Type: "NowPlaying" },
         "msection"]] : []),
-      ...(one ? [] : libs.map((l, i) => [{ Id: l.id, Name: l.name, Type: "Books", icon: "Book",
-          wall: latest[i].filter((b) => b.cover).map((b) => bookCover(b, tileWidth(0.1))) }, "blib"]))];
-    let html = tiles.length ? libChips(tiles.map(([x, action], i) => libChip(x, `bsec-${i}`, action))) : "";
+      ...libs.map((l, i) => [{ Id: l.id, Name: l.name, Type: "Books", icon: "Book", wall: wallOf(latest[i]) }, "blib"]),
+      ...(one ? [[{ Id: one.id, Name: t("unheard"), Type: "Books", icon: "Unheard", unplayed: true, title: one.name, kicker: one.name,
+        wall: wallOf(latest[0].filter((b) => !bookProgress.get(b.id)?.finished)) }, "blib"]] : [])];
+    let html = libChips(tiles.map(([x, action], i) => libChip(x, `bsec-${i}`, action)));
     html += bookRow(t("continueListening"), begun.filter(showBook), "listen", true);
     if (one) {
       html += latest[0].length ? `${rowStart()}<h2>${esc(one.name)}</h2><div class="grid">${latest[0].map((b) => bookCard(b, `book-${b.id}`)).join("")}</div></section>`
@@ -297,7 +301,7 @@ async function runBookSearch(q) {
 
 async function bookAction(a, el, it) {
   if (a === "bbook") navigate("book", { id: it.id });
-  else if (a === "blib") navigate("booklib", { id: it.Id, name: it.Name });
+  else if (a === "blib") navigate("booklib", { id: it.Id, name: it.title ?? it.Name, ...(it.unplayed ? { unplayed: true } : {}) });
   else if (a === "bplay") bookPlay(el.dataset.id, el.dataset.at != null ? Number(el.dataset.at) : undefined);
   else if (a === "bchapterplay" && pageBook) {
     const start = pageBook.chapters[Number(el.dataset.i)]?.start ?? 0;

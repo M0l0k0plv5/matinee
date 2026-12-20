@@ -107,7 +107,10 @@ body.with-nowbar .home .rows { --bar-room: var(--nowbar-room);
 .card .label, .card .sub { position: relative; }
 /* The focus lifts a tile, a shadow under it, and frames its picture in Matinee's sage */
 .card:focus { transform: scale(var(--focus-scale)); z-index: 2; }
-.card:focus .art { box-shadow: 0 0 0 var(--frame) var(--accent), var(--shadow-focus); }
+.card:focus .art { box-shadow: 0 0 0 var(--frame-gap) var(--bg), 0 0 0 calc(var(--frame-gap) + var(--frame)) var(--accent), var(--shadow-focus); }
+/* in a grid of covers (a library, the albums) the others step back while one is focused: which one it is at a glance */
+.grid .card .art { transition: opacity var(--dur-fast); }
+.grid:has(> .card:focus) > .card:not(:focus) .art { opacity: var(--unfocused-dim); }
 .card:focus .label { color: var(--text); }
 
 .progress { position: absolute; left: var(--sp-2); right: var(--sp-2); bottom: var(--sp-2); height: 0.3rem; border-radius: var(--r-pill); overflow: hidden;
@@ -124,7 +127,7 @@ body.with-nowbar .home .rows { --bar-room: var(--nowbar-room);
 .actions { display: flex; flex-wrap: wrap; gap: var(--sp-4); margin-top: var(--sp-6); }
 .btn {
   border: 0; outline: none; font: inherit; font-size: var(--t-body); font-weight: var(--w-semibold); color: var(--text);
-  background: var(--fill); padding: var(--sp-3) var(--sp-6); border-radius: var(--r-pill);
+  background: var(--glass-btn); box-shadow: var(--glass-btn-rim); backdrop-filter: var(--glass-btn-blur); padding: var(--sp-3) var(--sp-6); border-radius: var(--r-pill);
   display: inline-flex; align-items: center; gap: var(--sp-3); transition: transform var(--dur-focus) var(--spring), background var(--dur-fast);
   white-space: nowrap; /* a pill holds one line */
 }
@@ -153,9 +156,10 @@ body.with-nowbar .home .rows { --bar-room: var(--nowbar-room);
   font-weight: var(--w-semibold); letter-spacing: var(--track-wide); color: var(--muted); }
 .hero .info { min-width: 0; display: flex; flex-direction: column; justify-content: flex-end; }
 .chips { display: flex; gap: var(--sp-3); padding: 0 var(--pad); margin-bottom: var(--sp-2); }
-.chip { outline: none; padding: var(--sp-2) var(--sp-5); border-radius: var(--r-pill); background: var(--fill); font-size: var(--t-callout); color: var(--muted); transition: transform var(--dur-focus) var(--spring), background var(--dur-fast), color var(--dur-fast); }
-.chip.sel { color: var(--text); background: var(--fill-sel); }
-.chip.lib { display: inline-flex; align-items: center; gap: var(--sp-3); color: var(--text); flex-shrink: 0; white-space: nowrap; }
+.chip { outline: none; padding: var(--sp-2) var(--sp-5); border-radius: var(--r-pill); background: var(--glass-btn); box-shadow: var(--glass-btn-rim); font-size: var(--t-callout); color: var(--muted); transition: transform var(--dur-focus) var(--spring), background var(--dur-fast), color var(--dur-fast); }
+.chip.sel { color: var(--text); background: var(--glass-btn-sel); }
+.chip.lib { display: inline-flex; align-items: center; gap: var(--sp-3); color: var(--text); flex-shrink: 0; white-space: nowrap; backdrop-filter: var(--glass-btn-blur); }
+.bar .chip { backdrop-filter: var(--glass-btn-blur); } /* a library's sorting: over its newest picture too */
 /* the buttons at the top of a start (a part's sections): as many lines as they need, all of them in
    view, not a strip running off the screen's edge; up and down go from line to line */
 .libs .chips { flex-wrap: wrap; row-gap: var(--sp-3); padding-top: var(--sp-2); padding-bottom: var(--sp-2); }
@@ -203,6 +207,8 @@ body.with-nowbar .detail :is(.row, .chips) { scroll-margin-bottom: calc(var(--no
 .grid-page > .kicker + h1 { margin-top: 0; }
 /* Tiles outside the screen are not painted */
 .grid .card { content-visibility: auto; contain-intrinsic-size: auto var(--poster-w) auto calc(var(--poster-w) * 1.5 + 3.2rem); }
+/* the focused one drawn whole: content-visibility clips its paint to the tile, the frame round its picture with it */
+.grid .card:focus { content-visibility: visible; }
 .grid { display: grid; grid-template-columns: repeat(auto-fill, var(--poster-w)); gap: var(--sp-8) var(--sp-6); padding: var(--sp-4) var(--pad) var(--sp-20); justify-content: space-between; }
 /* a library of movies or shows: smaller posters, more of them in view (the rows of the start keep theirs) */
 .library-grid { --poster-w: var(--poster-w-library); gap: var(--sp-6) var(--sp-4); }
@@ -239,7 +245,7 @@ body.with-nowbar .detail :is(.row, .chips) { scroll-margin-bottom: calc(var(--no
 .bar { margin-bottom: 0; }
 .bar .strip { padding-top: var(--sp-1); padding-bottom: var(--sp-2); gap: var(--sp-2); align-items: center; }
 .bar .chip { flex: 0 0 auto; white-space: nowrap; }
-.chip.vol-now { background: none; color: var(--text); font-variant-numeric: tabular-nums; }  /* what the volume is: no key stops on it */
+.chip.vol-now { background: none; box-shadow: none; color: var(--text); font-variant-numeric: tabular-nums; }  /* what the volume is: no key stops on it */
 .bar .sep { flex: 0 0 auto; width: 1px; height: 1.6rem; margin: 0 var(--sp-2); background: var(--fill-track); }
 /* a grid under the sorting and filters: room for its focused tile, grown, below the chips (not against them) */
 .bar + .grid { padding-top: var(--sp-8); }
@@ -260,7 +266,7 @@ body.with-nowbar .detail :is(.row, .chips) { scroll-margin-bottom: calc(var(--no
   max-width: calc((100vh - 15.6rem) * 6 / 7); } /* one row more (the marks): a little narrower, so it still fits */ /* square keys as wide as the column, but never taller than the screen */
 .key {
   outline: none; display: grid; place-items: center; aspect-ratio: 1; border-radius: var(--r-sm);
-  font-size: var(--t-headline); font-weight: var(--w-semibold); color: var(--muted); background: var(--fill); transition: transform var(--dur-focus) var(--spring), background var(--dur-fast);
+  font-size: var(--t-headline); font-weight: var(--w-semibold); color: var(--muted); background: var(--glass-btn); box-shadow: var(--glass-btn-rim); transition: transform var(--dur-focus) var(--spring), background var(--dur-fast);
 }
 .key.wide { grid-column: span 2; aspect-ratio: auto; padding: var(--sp-3) 0; font-size: var(--t-callout); }
 .keys.shifted .key:not(.wide) { text-transform: uppercase; }
@@ -394,7 +400,7 @@ body:has(#nowbar:not([hidden])) .settings { padding-bottom: var(--sp-28); } /* a
 .slist + .slist { margin-top: var(--sp-10); } /* groups without a heading of their own (the settings' first page) */
 .slist { display: flex; flex-direction: column; gap: var(--sp-1); margin: 0 var(--pad); }
 .srow { outline: none; display: flex; align-items: center; justify-content: space-between; gap: var(--sp-8);
-  padding: var(--sp-4) var(--sp-6); border-radius: var(--r-lg); background: var(--fill); font-size: var(--t-body);
+  padding: var(--sp-4) var(--sp-6); border-radius: var(--r-lg); background: var(--glass-btn); box-shadow: var(--glass-btn-rim); font-size: var(--t-body);
   transition: transform var(--dur-focus) var(--spring), background var(--dur-fast); }
 .srow .sval { color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .srow[data-action="choose"] .sval::after, .srow[data-action="wxplace"] .sval::after, .srow[data-action="bluetooth"] .sval::after,
@@ -592,7 +598,7 @@ body:has(#nowbar:not([hidden])) .settings { padding-bottom: var(--sp-28); } /* a
    keyline (a full circle's height) times its optical factor (core.js: --optical) */
 .menu .tiles .card .art .ph.icon svg { --keyline: 54.5%; width: auto; height: calc(var(--keyline) * var(--optical, 1)); }
 /* with the focus framed in sage, as every tile (the sage apart from it by a hair of the dark) */
-.menu .tiles .card:focus .art { box-shadow: 0 0 0 0.12rem var(--bg), 0 0 0 calc(0.12rem + var(--frame)) var(--accent), var(--shadow-focus); }
+.menu .tiles .card:focus .art { box-shadow: 0 0 0 var(--frame-gap) var(--bg), 0 0 0 calc(var(--frame-gap) + var(--frame)) var(--accent), var(--shadow-focus); }
 /* the settings are no service: as large as the others, set off by a thin line */
 .menu .tiles .card.land.aux { position: relative; margin-left: var(--sp-4); }
 .menu .tiles .card.aux::before { content: ""; position: absolute; top: 18%; left: calc(-1 * (var(--sp-4) + var(--gap-dock)) / 2);

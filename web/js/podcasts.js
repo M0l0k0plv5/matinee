@@ -101,14 +101,17 @@ Object.assign(views, {
     // at the top, as the libraries on Jellyfin's start: all podcasts; their categories on that page, as a library's genres
     const allChip = podcasts.length ? { Name: t("allPodcasts"), icon: "PodcastList" } : null;
     // then the most popular podcasts, to find new ones without a word to search for
-    let html = libChips([...(allChip ? [libChip(allChip, "pcat-all", "pcat")] : []),
+    // an episode playing leads the way back to it first, as a book on the audiobooks' start
+    const playing = musicState.active && musicState.queue?.[musicState.index];
+    const now = playing?.podcast != null ? [libChip({ Id: "nowplaying", Name: t("nowPlaying"), Type: "NowPlaying" }, "pcat-now", "msection")] : [];
+    let html = libChips([...now, ...(allChip ? [libChip(allChip, "pcat-all", "pcat")] : []),
       libChip({ Name: t("pfDiscover"), icon: "Discover" }, "pcat-discover", "pdiscover")]);
     html += episodeRow(t("continueListening"), recent.begun, "listen", true);
     html += episodeRow(t("newEpisodes"), recent.latest.slice(0, 30), "newep");
     html += podcasts.length ? `<section class="row"><h2>${t("podcasts")}</h2><div class="strip">${podcasts.map((p, i) => podcastCard(p, `pod-${i}`)).join("")}</div></section>`
       : `<div class="hint">${t("noPodcasts")}</div>`;
     const first = recent.begun[0] ?? recent.latest[0];
-    view.innerHTML = `${await tabBar("podcasts")}<div id="stage-art" class="beside"></div><div class="home music-home"><section class="hero" id="hero">${chipHero(allChip ?? { Name: partName("podcasts") })}</section><div class="rows"><div class="rows-track">${html}</div></div></div>`;
+    view.innerHTML = `${await tabBar("podcasts")}<div id="stage-art" class="beside"></div><div class="home music-home"><section class="hero" id="hero">${chipHero(now.length ? { Name: t("nowPlaying") } : allChip ?? { Name: partName("podcasts") })}</section><div class="rows"><div class="rows-track">${html}</div></div></div>`;
     view.dataset.plainHero = "1";
     if (first) setBackdrop(podCover(first.podcast));
     coverWall("podcasts").then((urls) => {

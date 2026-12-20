@@ -224,8 +224,9 @@ Jellyfin's library settings, put TheMovieDb above TheTVDB for films.
 
 ## Audiobooks (Audiobookshelf)
 
-- **Browsing:** the libraries and the books begun ("Continue Listening"). With a single library, its books stand on
-  the start itself, below Continue Listening. A library lists its episodes in their order ("Part 2" before "Part 10"),
+- **Browsing:** the libraries as buttons at the top, and the books begun ("Continue Listening"). With a single library,
+  its books stand on the start itself, below Continue Listening, and a second button beside the library's leads to the
+  books not heard yet. A library lists its episodes in their order ("Part 2" before "Part 10"),
   or sorts them by title, newest first or at random, and shows all or only those not heard, as a library of movies.
   A book's page has the buttons of a movie's (Resume from where it was, Start Over, heard or not), who wrote and reads
   it, how much is left, and its chapters. The search finds books by their title, their author ("Orwell" finds 1984) and their series.

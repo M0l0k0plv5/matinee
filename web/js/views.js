@@ -647,6 +647,6 @@ const views = {
 const TILE_ICONS = { Search: ICON_SEARCH, Settings: ICON_SETTINGS, Jellyfin: ICON_JELLYFIN, Hdmi: ICON_HDMI, TV: ICON_TV,
   Music: ICON_MUSIC, Albums: ICON_ALBUM, Artists: ICON_ARTIST, Playlists: ICON_PLAYLIST, Shuffle: ICON_SHUFFLE,
   NowPlaying: ICON_PLAY, UpNext: ICON_PLAY, Favorites: ICON_STAR, Radio: ICON_RADIO, Books: ICON_BOOKS, Podcasts: ICON_PODCASTS, Guide: ICON_GUIDE,
-  Film: ICON_FILM, Collection: ICON_COLLECTION, Book: ICON_BOOK, PodcastList: ICON_PODCAST_LINE, Discover: ICON_EXPLORE };
+  Film: ICON_FILM, Collection: ICON_COLLECTION, Book: ICON_BOOK, Unheard: ICON_HEADPHONES, PodcastList: ICON_PODCAST_LINE, Discover: ICON_EXPLORE };
 const SORTS = [["SortName", "sortName"], ["DateCreated", "sortAdded"], ["PremiereDate", "sortYear"], ["CommunityRating", "sortRating"]];
 const LETTERS = [..."abcdefghijklmnopqrstuvwxyz0123456789"], MARKS = [...".,-'&!"]; // a row of marks below the digits
