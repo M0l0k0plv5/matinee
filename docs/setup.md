@@ -116,7 +116,7 @@ telephone profile, mono at 16 kHz. Each output keeps its own volume: WirePlumber
 ## The first start
 
 A device without a Jellyfin server that has not been through it yet starts with its steps instead of the main menu:
-the language (both named in their own), the network (whether there is one, and Wi-Fi), Jellyfin (the servers found on
+the language (each named in its own), the network (whether there is one, and Wi-Fi), Jellyfin (the servers found on
 the network, the sign-in, or taking over another device's account), a Bluetooth remote (only where there is
 Bluetooth) and Start. Back goes to the step before. Once through (or left with Later), `"welcomed": true` in
 `config.json` keeps it from coming again; Settings → System → First-Start Setup runs it again.
@@ -162,7 +162,7 @@ reachable.
 
 Settings → System → Report to Support makes `deploy/diag`'s file (logs, the system, versions, network, Bluetooth,
 sound, the settings with every secret blanked) and sends it over HTTPS to the address in `deploy/support-url` (or
-`KINO_SUPPORT_URL`), only when Send is chosen. The TV then shows a code such as `K7F-29Q` for the person to read out.
+`KINO_SUPPORT_URL`), only when Send is chosen. The TV then shows a code such as `K7F-39Q` for the person to read out.
 Without an address (the file empty, as in the repository) the line is not shown; plain `http://` is refused except to
 this computer itself.
 

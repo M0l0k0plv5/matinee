@@ -141,6 +141,8 @@ def similar_loop():
                 pass
             except Exception as e:
                 print(f"Could not look up similar titles: {e}", file=sys.stderr)
+            if relist:  # the library changed (another server, say): listed anew before the rest of the old list
+                break
             try:
                 fetch_similar(item_id)
                 failed_in_a_row = 0
@@ -344,7 +346,7 @@ def hide(kind, item_id, on=True):
 # search, through a subtitle plugin on the server such as OpenSubtitles; the one chosen Jellyfin downloads and keeps
 # with the video, so it is among the subtitles from then on, on every device
 SUB_SEARCH_LANGS = {"de": "ger", "en": "eng", "fr": "fre", "es": "spa", "nl": "dut"}  # as Jellyfin names them (ISO 639-2)
-SUB_ID = re.compile(r"[^/\\\s]{1,300}")
+SUB_ID = re.compile(r"(?!\.\.?$)[^/\\\s]{1,300}")  # one part of a path: never "." or ".."
 
 
 def subtitle_search(item_id, lang):

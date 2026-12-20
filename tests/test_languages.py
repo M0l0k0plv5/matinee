@@ -1,9 +1,10 @@
 """Matinee's UI in French, Spanish and Dutch (web/i18n-more.js), beside English and German."""
 import unittest
 
-from test_ui import UiBase
+from test_ui import HAVE_CHROMIUM, UiBase
 
 
+@unittest.skipUnless(HAVE_CHROMIUM, "needs chromium")
 class UiLanguagesTest(UiBase):
     language = "fr"
 

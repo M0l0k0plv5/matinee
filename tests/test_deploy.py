@@ -216,7 +216,10 @@ class DeployTest(unittest.TestCase):
             shutil.copy(ROOT / "deploy/nightly-update", script)
             fake.mkdir()
             log, broken = Path(d) / "systemctl.log", Path(d) / "broken"
-            (fake / "systemctl").write_text(f'#!/bin/sh\nif [ "$1" = is-failed ]; then [ -e {log}.failed ]; exit $?; fi\necho "$@" >> {log}\n')
+            # a version that falls over at once: kino --session's probation goes back to the one before by itself
+            (fake / "systemctl").write_text(f'#!/bin/sh\nif [ "$1" = is-failed ]; then [ -e {log}.failed ]; exit $?; fi\necho "$@" >> {log}\n'
+                                            f'[ "$1" != restart ] || [ "$(git -C {clone} log -1 --format=%s)" != "falls over" ] '
+                                            f'|| git -C {clone} reset -q --hard HEAD~1\n')
             (fake / "pgrep").write_text("#!/bin/sh\nexit 1\n")  # nothing plays
             # the backend answers unless the checkout holds the broken version
             (fake / "curl").write_text(f'#!/bin/sh\n[ "$(git -C {clone} log -1 --format=%s)" != broken ]\n')
@@ -249,6 +252,14 @@ class DeployTest(unittest.TestCase):
             r = run()
             self.assertIn("started again", r.stdout, r.stderr)
             self.assertEqual(git("log", "-1", "--format=%s", cwd=clone), "fixed", "a newer one: taken")
+            fixed = git("rev-parse", "HEAD", cwd=clone)
+            git("commit", "-q", "--allow-empty", "-m", "falls over", cwd=work)
+            git("push", "-q", cwd=work)
+            r = run()
+            self.assertNotEqual(r.returncode, 0, "gone back by the probation: no success in the journal")
+            self.assertIn("went back to the one before", r.stderr)
+            self.assertEqual(git("rev-parse", "HEAD", cwd=clone), fixed)
+            self.assertEqual(Path(state, "good").read_text().strip(), fixed, "the one that answered is the good one")
 
     def test_nightly_update_runs_a_copy_owned_by_root(self):
         text = (ROOT / "deploy/kino-update.service.in").read_text().replace("@KINO@", str(ROOT))
@@ -263,9 +274,10 @@ class DeployTest(unittest.TestCase):
             conf = Path(d) / "config" / "kino"
             conf.mkdir(parents=True)
             (conf / "config.json").write_text(json.dumps({"server": "http://jf", "password": "pw-secret", "effects": "plain",
-                                                          "navidrome": {"server": "http://nd", "token": "nd-secret"},
+                                                          "navidrome": {"server": "http://me:url-secret@nd", "token": "nd-secret"},
                                                           "simple": {"salt": "salt-secret", "pin": "pin-secret"}}))
             (conf / "state.json").write_text(json.dumps({"token": "jf-secret"}))
+            (conf / "gone.json").symlink_to(conf / "nothing")  # a link to nothing: listed all the same
             r = subprocess.run([str(ROOT / "deploy" / "diag")], capture_output=True, text=True, timeout=300,
                                env=dict(os.environ, XDG_CONFIG_HOME=str(Path(d) / "config"), KINO_DIAG_DIR=d))
             self.assertEqual(r.returncode, 0, r.stderr)
@@ -274,10 +286,12 @@ class DeployTest(unittest.TestCase):
             with tarfile.open(bundle) as t:
                 text = "".join(t.extractfile(m).read().decode(errors="replace") for m in t.getmembers() if m.isfile())
                 names = [Path(m.name).name for m in t.getmembers()]
-            for secret in ("pw-secret", "nd-secret", "salt-secret", "pin-secret", "jf-secret"):
+            for secret in ("pw-secret", "nd-secret", "salt-secret", "pin-secret", "jf-secret", "url-secret"):
                 self.assertNotIn(secret, text)
             self.assertIn('"effects": "plain"', text, "the settings are there")
+            self.assertIn("http://(blanked)@nd", text, "an address kept, its password not")
             self.assertIn("state.json", text, "the other files by name")
+            self.assertIn("gone.json", text)
             self.assertIn("summary.txt", names)
 
     def test_self_test(self):
@@ -547,6 +561,7 @@ class DeployTest(unittest.TestCase):
         install = (ROOT / "deploy" / "install.sh").read_text()
         for d in ('openSUSE_Leap_$(. /etc/os-release; echo "$VERSION_ID")', "openSUSE_Slowroll", "openSUSE_Tumbleweed"):
             self.assertIn(d, install)
+        self.assertIn("qt6-wayland", install, "openSUSE's Chromium (Qt only) stops at once on Wayland without it")
 
     def test_nothing_in_cage_falls_back_to_x11(self):
         session = (ROOT / "kino").read_text().split("--session)")[1].split(";;")[0]
@@ -609,6 +624,7 @@ class DeployTest(unittest.TestCase):
         """The texts shown write "Suche Untertitel…", never "Suche Untertitel …"; a range such as "1 … 9" may keep its
         spaces. Checked in every string of the translation tables and of the remote."""
         texts = ["web/i18n.js", "backend/core.py", "backend/playback.py", "backend/tv.py", "remote/app.js"]
+        texts += [rel for rel in ("pro/web/i18n-more.js", "web/i18n-more.js") if (ROOT / rel).exists()]  # Pro's
         found = []
         for rel in texts:
             for n, line in enumerate((ROOT / rel).read_text().splitlines(), 1):
@@ -884,3 +900,4 @@ class ReleaseSignersTest(unittest.TestCase):
         lines = [l.split() for l in (ROOT / "deploy" / "release-signers").read_text().splitlines() if l.strip()]
         self.assertTrue(all(l[:2] == ["kino", 'namespaces="kino-release"'] for l in lines), lines)
         self.assertGreaterEqual(len({l[3] for l in lines}), 2, "a second key: updates go on with one of them lost")
+

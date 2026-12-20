@@ -32,8 +32,10 @@ fi
 tmp="$(mktemp -d)"
 trap 'rm -rf "$tmp"' EXIT
 echo "==> The newest Matinee"
-curl -fsSL -o "$tmp/manifest.json" "$MANIFEST"
-curl -fsSL -o "$tmp/manifest.json.sig" "$MANIFEST.sig"
+# no bigger than release.py takes them (MANIFEST_MAX): whoever has the releases' place but not the key cannot fill
+# the disk before the signature is seen to be wrong
+curl -fsSL --max-filesize 1048576 --max-time 120 -o "$tmp/manifest.json" "$MANIFEST"
+curl -fsSL --max-filesize 65536 --max-time 120 -o "$tmp/manifest.json.sig" "$MANIFEST.sig"
 printf '%s\n' "$SIGNERS" > "$tmp/signers"
 ssh-keygen -Y verify -f "$tmp/signers" -I kino -n kino-release -s "$tmp/manifest.json.sig" < "$tmp/manifest.json" >/dev/null ||
   { echo "!! The package list is not signed by Matinee's key: nothing installed" >&2; exit 1; }
@@ -48,7 +50,7 @@ commit, sha, rel = str(m.get("commit", "")), str(m.get("sha256", "")), str(m.get
 size = m.get("size")
 if not re.fullmatch(r"[0-9a-f]{40}", commit) or not re.fullmatch(r"[0-9a-f]{64}", sha) or not rel:
     sys.exit("!! Invalid package manifest: nothing installed")
-limit = min(int(size), 50 << 20) if isinstance(size, int) and size > 0 else (50 << 20)
+limit = min(int(size), 512 << 20) if isinstance(size, int) and size > 0 else (512 << 20)  # as PACKAGE_MAX in release.py
 url = urllib.parse.urljoin(base_url, rel)
 if urllib.parse.urlsplit(url).scheme not in ("http", "https"):
     sys.exit("!! Invalid package address: nothing installed")

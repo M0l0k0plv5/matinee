@@ -44,7 +44,8 @@ class WebSocket:
             if secure:
                 sock = ssl.create_default_context().wrap_socket(sock, server_hostname=u.hostname)
             key = base64.b64encode(os.urandom(16)).decode()
-            host = u.hostname if u.port is None else f"{u.hostname}:{u.port}"
+            host = f"[{u.hostname}]" if ":" in u.hostname else u.hostname  # an IPv6 address in brackets, as in the URL
+            host = host if u.port is None else f"{host}:{u.port}"
             sock.sendall((
                 f"GET {u.path}?{u.query} HTTP/1.1\r\nHost: {host}\r\nUpgrade: websocket\r\nConnection: Upgrade\r\n"
                 f"Sec-WebSocket-Key: {key}\r\nSec-WebSocket-Version: 13\r\n"

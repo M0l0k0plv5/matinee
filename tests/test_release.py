@@ -161,6 +161,21 @@ class PackageTest(unittest.TestCase):
         self.assertEqual(len(kept), release.KEEP)
         self.assertIn(m["commit"], kept)
 
+    def test_the_version_updated_from_is_kept_though_the_oldest(self):
+        """Gone back to the oldest kept, the next update keeps it: its way back if that one does not come up."""
+        came = []
+        for n in range(release.KEEP):
+            git(self.repo, "commit", "-q", "--allow-empty", "-m", f"Version {n}")
+            m = self.publish()
+            release.install(self.link, m)
+            os.utime(self.link.resolve(), (1_700_000_000 + n, 1_700_000_000 + n))
+            came.append(m["commit"])
+        self.assertTrue(release.set_to(came[0], self.link))  # back twice: in use, and the oldest
+        git(self.repo, "commit", "-q", "--allow-empty", "-m", "Newest")
+        before, now = release.install(self.link, self.publish())
+        self.assertEqual(before, came[0])
+        self.assertTrue(release.set_to(before, self.link), "still there to go back to")
+
     def test_a_package_not_signed_by_the_key_is_refused(self):
         self.publish()
         other, _ = key_pair(self.d, "other")

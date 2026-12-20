@@ -8,6 +8,7 @@ answered. Its address goes into deploy/support-url (the path before the code), c
 import argparse
 import os
 import re
+import shutil
 import threading
 import time
 from datetime import datetime
@@ -17,8 +18,11 @@ from pathlib import Path
 CODE = re.compile(r"/([ACDEFGHJKLMNPQRTUVWXY3479]{6})")
 MAX = 20 * 1024 * 1024
 PER_HOUR = 10  # reports from one address in an hour: more is not someone asking for help
-MAX_TRACKED = 4096
+MAX_TRACKED = 4096  # addresses remembered: past that the one heard from longest ago is forgotten, nobody refused
 AT_ONCE = 4  # reports read at once, each into memory whole (up to MAX): one more is refused as busy, to send again
+READ_TIME = float(os.environ.get("KINO_INBOX_READ_TIME", "300"))  # a whole report's time: a slow line's 20 MB, not
+# a sender trickling a byte now and then to keep one of the AT_ONCE places for ever (timeout is for each read only)
+KEEP_FREE = 1 << 30  # disk space never filled by reports: the computer's own things need it too
 seen, seen_lock = {}, threading.Lock()
 reading = threading.BoundedSemaphore(AT_ONCE)
 
@@ -76,22 +80,39 @@ class Inbox(BaseHTTPRequestHandler):
                     seen[k] = kept
                 else:
                     del seen[k]
-            if who not in seen and len(seen) >= MAX_TRACKED:
-                return self.answer(429, "too many")
+            if who not in seen and len(seen) >= MAX_TRACKED:  # (many addresses, an IPv6 network's, say)
+                del seen[min(seen, key=lambda k: seen[k][-1])]
             times = seen.get(who, [])
             if len(times) >= PER_HOUR:
                 return self.answer(429, "too many")
             seen[who] = times + [now]
-        data = self.rfile.read(size)
+        data, deadline = bytearray(), time.monotonic() + READ_TIME
+        while len(data) < size:
+            if time.monotonic() > deadline:
+                return self.answer(408, "too slow")
+            chunk = self.rfile.read1(min(1 << 16, size - len(data)))
+            if not chunk:
+                break
+            data += chunk
+            if not b"\x1f\x8b".startswith(data[:2]):  # no gzip from its start: not read on
+                break
         if len(data) != size or data[:2] != b"\x1f\x8b":
             return self.answer(400, "not a report")
+        if shutil.disk_usage(self.folder).free < KEEP_FREE + size:
+            print(f"Report {code[:3]}-{code[3:]} refused: the disk is full", flush=True)
+            return self.answer(507, "full")
         out = self.folder / f"{datetime.now():%Y%m%d-%H%M%S}-{code}.tar.gz"
         try:
             fd = os.open(out, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
         except FileExistsError:
             return self.answer(409, "already there")
-        with os.fdopen(fd, "wb") as f:
-            f.write(data)
+        try:
+            with os.fdopen(fd, "wb") as f:
+                f.write(data)
+        except OSError as e:  # no half report left to be taken for a whole one
+            out.unlink(missing_ok=True)
+            print(f"Report {code[:3]}-{code[3:]} not kept: {e}", flush=True)
+            return self.answer(507, "not kept")
         print(f"Report {code[:3]}-{code[3:]} from {clean_log(who)} ({clean_log(self.headers.get('X-Kino-Version', '?'), 40)}): {out}", flush=True)
         self.answer(200, "ok")
 
@@ -103,6 +124,7 @@ def main():
     ap.add_argument("--bind", default="127.0.0.1", help="127.0.0.1: only the reverse proxy on this computer reaches it")
     a = ap.parse_args()
     a.dir.mkdir(mode=0o700, parents=True, exist_ok=True)  # its reports' names (their codes) for this user only too
+    a.dir.chmod(0o700)  # (one there before as well)
     Inbox.folder = a.dir
     httpd = ThreadingHTTPServer((a.bind, a.port), Inbox)
     httpd.daemon_threads = True

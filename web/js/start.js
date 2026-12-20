@@ -144,6 +144,7 @@ function personSettings(s) {
   BADGE_MODE = s.badges ?? "all";
   SOUNDS = SOUND_LEVELS[s.sounds] ?? SOUND_LEVELS.medium;
   SOUND_KIND = s.soundkind in SOUND_KINDS ? s.soundkind : "click";
+  useMotion(s.motion);
 }
 // settings changed on another device (Same on Every Device) and taken by the backend: here too, at once; another
 // language loads the page anew (its words come with it), only while nothing plays and nobody is typing
@@ -191,7 +192,12 @@ function startWith(s) {
     if (sessionStorage.getItem("kino-started")) return;
     sessionStorage.setItem("kino-started", "1");
   } catch {}
-  if (s.startwith === "last" && s.section) openSection(s.section);
+  // a part's start over the main menu, as if opened from its tile: Back leads onto that tile
+  const open = (id) => {
+    openSection(id);
+    if (stack.at(-1)?.name === "menu") stack.at(-1).focusKey = `menu-${id}`;
+  };
+  if (s.startwith === "last" && s.section) open(s.section);
   // the channel watched last, over the page of one's own channels (Back leads there)
   if (s.startwith === "live" && s.lastLive) {
     navigate("ownchannels");
@@ -245,7 +251,6 @@ function introOut(ready) {
   personSettings(s);
   useEffects(s.effects ?? "auto");
   useTextSize(s.textsize);
-  useMotion(s.motion);
   SIZE_AUTO = s.sizeAuto ?? "tv";
   MENU_PICTURE = s.menuPicture ?? null;
   useSize(s.size);
@@ -263,6 +268,8 @@ function introOut(ready) {
   const welcome = s.welcome || reopen?.startsWith("welcome:");
   // the step a reload came from (the language chosen), not a settings page's part (kino-open "settings:…")
   const step = (reopen?.startsWith("welcome:") && reopen.split(":")[1]) || "lang";
+  // come back after the language was chosen: Back still leads to that step, the one before
+  if (welcome && step !== "lang") stack = [{ name: "welcome", args: { step: "lang" }, focusKey: `welcome-${LANG}` }];
   const menu = welcome ? render({ name: "welcome", args: { step } }) : render({ name: "menu" }, "menu-next");
   introOut(menu);
   musicPoll(); // music may still be playing after a reload

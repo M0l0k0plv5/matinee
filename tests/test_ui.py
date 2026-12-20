@@ -2351,6 +2351,23 @@ class UiTest(UiBase):
         self.b.wait_js("document.querySelector('#shelf .card .art img.in') && !document.querySelector('#shelf .card .art .ph')",
                        timeout=15, msg="the pictures once the server answers")
 
+    def test_a_missing_cover_in_a_fan_and_a_programme_missing_on_a_live_tile(self):
+        self.addCleanup(self.b.js, "document.querySelectorAll('.t-picture').forEach((x) => x.remove())")
+        # an artist's fan of three album covers, one the server does not have: the other two stay
+        self.b.js("""view.insertAdjacentHTML('beforeend', '<div class="poster fan t-picture" id="t-fan"><div class="mosaic n3">'
+            + '<img alt=""><img alt=""><img alt=""></div></div>')""")
+        self.b.js("$('#t-fan img').dispatchEvent(new Event('error'))")
+        self.assertEqual(self.b.js("$('#t-fan')?.querySelectorAll('img').length"), 2, "only that cover gone")
+        self.b.js("$('#t-fan img').dispatchEvent(new Event('error')); $('#t-fan img').dispatchEvent(new Event('error'))")
+        self.assertFalse(self.b.js("!!$('#t-fan')"), "none left: the fan gone")
+        # a live tile's picture of what runs now that fails: its channel's logo again, no name put over it
+        self.b.js("""(() => { const DOT = 'data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7';
+            view.insertAdjacentHTML('beforeend', '<div class="card t-picture" id="t-live"><div class="art channel showing">'
+            + `<img class="now-pic" src="${DOT}" alt=""><img class="channel-logo" src="${DOT}" alt="Channel"></div><div class="label">Channel</div></div>`); })()""")
+        self.b.js("$('#t-live .now-pic').dispatchEvent(new Event('error'))")
+        self.assertFalse(self.b.js("!!$('#t-live .ph')"), "no name in its place")
+        self.assertTrue(self.b.js("!!$('#t-live .channel-logo')"), "the logo stays")
+
     def test_menu_key_puts_it_on_my_list(self):
         self.mock.lib.userdata["m2"].update(PlaybackPositionTicks=5 * TICKS, LastPlayedDate="2026-01-02T00:00:00.0000000Z")
         self.b.js("forgetHome(); render({ name: 'home', args: {} })")
@@ -2769,7 +2786,7 @@ class UiMenuTest(UiBase):
         self.b.js("focusEl($('[data-k=menu-next]'))")
         self.b.wait_js("$('#shelf .hint')", msg="the line")
         self.assertEqual(self.texts("#shelf h2"), ["Up Next"])
-        self.assertEqual(self.texts("#shelf .hint"), ["Movies, shows, videos and audiobooks you start show up here."])
+        self.assertEqual(self.texts("#shelf .hint"), ["Movies, shows, audiobooks and podcasts you start show up here."])
 
     def test_shelf_shown_at_once_from_last_time(self):
         """Started anew: the shelf it showed last is there before the servers answer, then swapped for theirs."""
@@ -2892,6 +2909,10 @@ class UiMenuTest(UiBase):
         self.paste(" a b\n")
         self.assertEqual(self.b.js("current.args.q"), " a b", "a password as copied, but for the line break")
         self.assertEqual(self.b.js("$('#query').textContent"), "••••", "and not shown")
+        self.paste("del")
+        self.assertEqual(self.b.js("current.args.q"), " a bdel", "a word pasted, not the delete key")
+        self.b.type("  ")
+        self.assertEqual(self.b.js("current.args.q"), " a bdel  ", "two spaces in a row typed into a password")
 
     def test_set_up_music_in_the_settings(self):
         from mocknd import ND_PASSWORD, ND_USER, MockNavidrome
@@ -3743,7 +3764,7 @@ class UiMusicTest(UiBase):
         self.assertEqual(self.texts(".track small"), ["Alpha Band", "Beta Singer"], "a playlist names the artists")
 
 
-@unittest.skipUnless(HAVE_CHROMIUM and HAVE_MPV and HAVE_FFMPEG, "needs chromium, mpv and ffmpeg")
+@unittest.skipUnless(HAVE_CHROMIUM, "needs chromium")
 class UiOwnChannelsTest(UiBase):
     section = None
     extra_env = {"KINO_OWN_MIN": "4"}  # the test library is small: four films make a channel
@@ -3798,7 +3819,7 @@ class UiOwnChannelsTest(UiBase):
             self.backend.request("/settings", {"tvoff": []})
 
 
-@unittest.skipUnless(HAVE_CHROMIUM and HAVE_MPV and HAVE_FFMPEG, "needs chromium, mpv and ffmpeg")
+@unittest.skipUnless(HAVE_CHROMIUM, "needs chromium")
 class UiGermanTest(UiBase):
     """With language "de" the whole UI is German."""
     language = "de"
@@ -3860,6 +3881,7 @@ class UiLayoutTest(UiBase):
     language = "de"
     navidrome = True
     audiobookshelf = True
+    podfetch = True
     section = None
     extra_env = {"KINO_OWN_MIN": "4"}  # one's own channels and their guide too
 
@@ -3870,7 +3892,8 @@ class UiLayoutTest(UiBase):
              ("artists", {}), ("artist", {"id": "ar1"}), ("album", {"id": "al1"}), ("playlists", {}), ("playlist", {"id": "pl1"}),
              ("favorites", {}), ("radio", {}), ("musicsearch", {}),
              ("musicsearch", {"q": "alpha"}), ("nowplaying", {}), ("books", {}), ("booksearch", {}),
-             ("booklib", {"id": "lib1", "name": "Stories"}), ("book", {"id": "bk10"})]
+             ("booklib", {"id": "lib1", "name": "Stories"}), ("book", {"id": "bk10"}),
+             ("podcasts", {}), ("podcast", {"id": "p1"}), ("podcharts", {}), ("podsearch", {})]
 
     def setUp(self):
         super().setUp()
@@ -4345,6 +4368,22 @@ class UiPodcastsTest(UiBase):
         box = self.b.js("(() => { const r = $('.menu .tiles').getBoundingClientRect(); return [r.left, r.right, innerWidth]; })()")
         self.assertGreater(box[0], 0, "nothing cut off at the left")
         self.assertLess(box[1], box[2], "nor at the right: the settings in view")
+
+    def test_a_dock_of_up_to_thirteen_on_the_screen(self):
+        # every service, the search and up to six of the TV's other inputs (hdmiTiles): the more, the narrower
+        self.b.js("render({name: 'menu'})")
+        self.b.wait_js("$('.menu .tiles .card')", msg="the main menu")
+        try:
+            for n in range(7, 14):
+                box = self.b.js(f"""(() => {{ const d = $('.menu .tiles');
+                    while (d.querySelectorAll('.card').length > {n}) d.querySelector('.card:not(.aux)').remove();
+                    while (d.querySelectorAll('.card').length < {n}) d.prepend(d.querySelector('.card').cloneNode(true));
+                    d.dataset.n = '{n}';
+                    const r = d.getBoundingClientRect(); return [r.left, r.right, innerWidth]; }})()""")
+                self.assertGreater(box[0], 0, f"{n} tiles: nothing cut off at the left")
+                self.assertLess(box[1], box[2], f"{n} tiles: nor at the right")
+        finally:
+            self.b.js("render({name: 'menu'})")
 
     def test_a_slow_podfetch_does_not_hold_up_the_main_menu(self):
         self.pf.slow = 4

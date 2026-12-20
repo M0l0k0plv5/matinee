@@ -1,3 +1,4 @@
+"use strict";
 /* ---------- The first start: language, network, Jellyfin, remote, in that order ---------- */
 
 // A new device (no Jellyfin server yet, never through this) starts here instead of the main menu: each step one

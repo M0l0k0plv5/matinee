@@ -16,6 +16,7 @@ import subprocess
 import threading
 import time
 
+from . import core
 from .core import state
 from .jellyfin_api import jf, log_net, ready
 from .preferences import setting
@@ -27,7 +28,7 @@ SHELF_AFTER = float(os.environ.get("KINO_REMOTE_SHELF_AFTER", 20))  # after the 
 SHELF_ITEMS = 8               # tiles of a row
 THUMB = 96                    # pixels: a tile on a phone, small enough for some dozens of them in one answer
 THUMB_MAX = 9000              # bytes: a picture a server did not make small is left out (or made small by ffmpeg)
-ID = re.compile(r"[\w-]{1,100}")
+ID = re.compile(r"[\w-]{1,100}", re.ASCII)
 
 thumbs = {}  # (part, id) → a picture as a data: address, or None; kept while Matinee runs
 thumbs_lock = threading.Lock()
@@ -151,14 +152,16 @@ def shelves():
     return found
 
 
-sent = None  # the digest of the rows put there last
+sent = None  # the digest of the rows put there last, with the server and the user they went to
 
 
 def publish():
     """The rows put with the Jellyfin account, when they are not the ones there already."""
     global sent
     rows = shelves()
-    digest = hashlib.sha1(json.dumps(rows, sort_keys=True).encode()).hexdigest()
+    # another server or user signed in meanwhile (the settings, Sign In Everywhere): put there too, though the rows
+    # (Navidrome's, Audiobookshelf's, Podfetch's, the device's) are the same
+    digest = hashlib.sha1(json.dumps([core.SERVER, state.get("user_id"), rows], sort_keys=True).encode()).hexdigest()
     if digest == sent:
         return False
     path = f"/DisplayPreferences/{SHELF_PREFS}?userId={state['user_id']}&client={SHELF_PREFS}"

@@ -1,5 +1,6 @@
 """Taking the account over to another device, and signing out."""
 import hmac
+import http.client
 import json
 import os
 import re
@@ -72,21 +73,24 @@ def jf_sign_in_as(device_id, name, password):
     try:
         resp = request("/Users/AuthenticateByName", "POST", json.dumps({"Username": conf.get("username", ""), "Pw": password}).encode(),
                        {"Authorization": jf_device_header(device_id, name), "Content-Type": "application/json"})
-    except OSError:
+    except (OSError, http.client.HTTPException):  # also an answer broken off (IncompleteRead), no OSError
         raise ValueError("service_unreachable") from None
     if resp.status == 401:
         raise ValueError("service_rejected")
     if resp.status >= 400:
         raise ValueError("service_unreachable")
-    r = json.loads(resp.body)
-    return r["AccessToken"], r["User"]["Id"]
+    try:
+        r = json.loads(resp.body)
+        return r["AccessToken"], r["User"]["Id"]
+    except (ValueError, KeyError, TypeError):  # no answer of Jellyfin's
+        raise ValueError("service_unreachable") from None
 
 
 def jf_sign_out(device_id, name, token):
     """End a session on Jellyfin (it leaves the server's devices); never mind if the server is not there."""
     try:
         request("/Sessions/Logout", "POST", b"", {"Authorization": jf_device_header(device_id, name, token)})
-    except OSError:
+    except (OSError, http.client.HTTPException):
         pass
 
 
@@ -202,7 +206,7 @@ class TransferHandler(BaseHTTPRequestHandler):
         if self.headers.get("Origin") or self.headers.get("Sec-Fetch-Site") in ("cross-site", "same-site"):
             return self.answer(403, {})
         length = self.headers.get("Content-Length") or "0"
-        if self.path != "/transfer/give" or not length.isdigit() or int(length) > 2_000_000:
+        if self.path != "/transfer/give" or not (length.isascii() and length.isdigit()) or int(length) > 2_000_000:
             return self.answer(404, {})
         n = int(length)  # only digits: never negative (read(-1) would read without end)
         try:
@@ -294,9 +298,10 @@ def account_apply(bundle):
     from . import offline
     offline.drop_kept()  # this account's podcasts and books kept here, with progress not sent yet: never sent to the new one
     # this device's own session ends once the other account's is in place (not before: a disk full on the way leaves
-    # it signed in as it was)
+    # it signed in as it was). Not waited for: a server here that does not answer (up to its timeout, 20 s) would hold
+    # up the answer to the sending device, which then takes the account as not given and ends its new session
     if core.SERVER and state.get("token"):
-        jf_sign_out(state["device_id"], device_name(), state["token"])
+        threading.Thread(target=jf_sign_out, args=(state["device_id"], device_name(), state["token"]), daemon=True).start()
 
 
 def transfer_peer(ip, body=None, timeout=3):
@@ -393,7 +398,13 @@ def sign_out():
         kept = {k: v for k, v in c.items() if k in KEEP_SIGNED_OUT}
         c.clear()
         c.update(kept)
-    write_private(STATE_FILE, json.dumps({"device_id": uuid.uuid4().hex}))  # to Jellyfin, a new device
+    # to Jellyfin, a new device; also in memory: what writes state.json until the restart (the volume as a player ends,
+    # the part used last) would otherwise write the token back, as reload_token finds none in the file to take
+    fresh = {"device_id": uuid.uuid4().hex}
+    state.update(fresh)
+    for key in [k for k in state if k not in fresh]:
+        state.pop(key, None)
+    write_private(STATE_FILE, json.dumps(fresh))
     forget_kept()
     print("Signed out: starting Matinee again", file=sys.stderr)
     restart_kino()

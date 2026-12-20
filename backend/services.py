@@ -1,5 +1,6 @@
 """Navidrome, Audiobookshelf and Podfetch: their clients, and adding them from the settings."""
 import base64
+import contextlib
 import hashlib
 import http.client
 import ipaddress
@@ -30,6 +31,10 @@ ND = conf.get("navidrome") or {}
 ND_SERVER = (ND.get("server") or "").rstrip("/")
 navidrome = Pool(ND_SERVER) if ND_SERVER else None
 SUBSONIC = "1.16.1"
+# A server configure_service tries before Matinee uses it: (its Pool, its settings), for that thread's requests only.
+# The rest of Matinee stays with the server there is until the new one has taken the sign-in: none of its requests
+# carries the sign-in kept for the old server to the new one
+trial = threading.local()
 # what the UI may ask Navidrome for: reading only
 ND_METHODS = {"ping", "getAlbumList2", "getAlbum", "getArtists", "getArtist", "getPlaylists", "getPlaylist",
               "search3", "getRandomSongs", "getCoverArt", "getTopSongs", "getLyricsBySongId", "getStarred2",
@@ -66,19 +71,21 @@ def nd_query(params, creds=None):
     if not creds and not nd_creds.get("token") and not nd_load_creds():  # nothing asked of Navidrome since the start
         raise NavidromeError("nd_login_required")
     c = creds or nd_creds
+    settings = getattr(trial, "settings", None) or ND
     # the sign-in last: no parameter from the UI can stand in for it
-    return urllib.parse.urlencode({**params, "u": ND.get("username", ""), "t": c["token"], "s": c["salt"], "v": SUBSONIC,
+    return urllib.parse.urlencode({**params, "u": settings.get("username", ""), "t": c["token"], "s": c["salt"], "v": SUBSONIC,
                                    "c": "Matinee", "f": "json"}, doseq=True)
 
 
 def nd_request(method, params, creds=None):
     """A Subsonic request: (status, content type, body), signed in."""
-    if not navidrome:
+    pool = getattr(trial, "pool", None) or navidrome
+    if not pool:
         raise NavidromeError("nd_not_configured")
     if not creds and not nd_creds.get("token") and not nd_load_creds():
         raise NavidromeError("nd_login_required")
     try:
-        r = navidrome.request(f"/rest/{method}?{nd_query(params, creds)}")
+        r = pool.request(f"/rest/{method}?{nd_query(params, creds)}")
     except (OSError, http.client.HTTPException) as e:  # also an answer broken off (IncompleteRead), no OSError
         raise NavidromeError("nd_unreachable") from e
     return r.status, r.headers.get("Content-Type", "application/json"), r.body
@@ -115,11 +122,17 @@ def nd_station(station_id):
     return {"id": st["id"], "title": st["name"], "radio": True, "url": st["streamUrl"]}
 
 
-def nd_authenticate(password):
-    """Sign in to Navidrome: keep md5(password + salt) and the salt, never the password."""
+def nd_try(password):
+    """Try a password with Navidrome: md5(password + salt) and the salt to keep, never the password."""
     salt = os.urandom(8).hex()
     creds = {"salt": salt, "token": hashlib.md5((password + salt).encode()).hexdigest()}
     nd("ping", creds=creds)
+    return creds
+
+
+def nd_authenticate(password):
+    """Sign in to Navidrome (set-password --navidrome): keep md5(password + salt) and the salt, never the password."""
+    creds = nd_try(password)
     write_private(NAVIDROME_FILE, json.dumps(creds))
     nd_creds.update(creds)
 
@@ -140,7 +153,7 @@ ABS = conf.get("audiobookshelf") or {}
 ABS_SERVER = (ABS.get("server") or "").rstrip("/")
 audiobookshelf = Pool(ABS_SERVER) if ABS_SERVER else None
 # what the UI may read from Audiobookshelf: the libraries, their books, a book, its cover, what is begun, a search
-ABS_PATHS = re.compile(r"/api/(libraries|libraries/[\w-]+/(items|search)|items/[\w-]+(/cover)?|me/items-in-progress|authors/[\w-]+)")
+ABS_PATHS = re.compile(r"/api/(libraries|libraries/[\w-]+/(items|search)|items/[\w-]+(/cover)?|me/items-in-progress|authors/[\w-]+)", re.ASCII)
 BOOK_SPEEDS = (0.8, 1.0, 1.1, 1.25, 1.5, 1.75, 2.0)
 ABS_SYNC = float(os.environ.get("KINO_ABS_SYNC", "15"))  # seconds between two reports of where a book is
 abs_creds = {}
@@ -153,7 +166,8 @@ class AbsError(Exception):
 def abs_request(path, method="GET", body=None, token=None):
     """A request to Audiobookshelf with the API token in its header: (status, content type, body). A rejected
     token is read again from the file once, set-password --audiobookshelf may have stored a new one."""
-    if not audiobookshelf:
+    pool = getattr(trial, "pool", None) or audiobookshelf
+    if not pool:
         raise AbsError("abs_not_configured")
     for attempt in range(2):
         if not token and not abs_creds.get("token"):
@@ -169,7 +183,7 @@ def abs_request(path, method="GET", body=None, token=None):
         if body is not None:
             data, headers["Content-Type"] = json.dumps(body).encode(), "application/json"
         try:
-            r = audiobookshelf.request(path, method, data, headers)
+            r = pool.request(path, method, data, headers)
         except (OSError, http.client.HTTPException) as e:  # also an answer broken off (IncompleteRead), no OSError
             raise AbsError("abs_unreachable") from e
         if r.status == 401 and not token and attempt == 0:
@@ -193,10 +207,15 @@ def absj(path, method="GET", body=None, token=None):
         raise AbsError("abs_unreachable") from None
 
 
-def abs_authenticate(token):
-    """Keep an API token (Audiobookshelf: Settings → Users → API keys) once it has been tried."""
+def abs_try(token):
+    """Try an API token (Audiobookshelf: Settings → Users → API keys): what to keep of it."""
     absj("/api/libraries", token=token)
-    write_private(ABS_FILE, json.dumps({"token": token}))
+    return {"token": token}
+
+
+def abs_authenticate(token):
+    """Keep an API token (set-password --audiobookshelf) once it has been tried."""
+    write_private(ABS_FILE, json.dumps(abs_try(token)))
     abs_creds.clear()
     abs_creds["token"] = token
 
@@ -221,7 +240,7 @@ podfetch = Pool(PF_SERVER) if PF_SERVER else None
 pf_creds = {}
 pf_covers = {}  # podcast id → the address of its picture, as Podfetch listed it last
 PF_DONE = 15    # seconds: an episode heard to this close to its end (at most a 20th of it) has been heard
-PF_ID = re.compile(r"[\w-]{1,100}")  # an episode's id (Podfetch gives each a uuid of its own): never a path
+PF_ID = re.compile(r"[\w-]{1,100}", re.ASCII)  # an episode's id (Podfetch gives each a uuid of its own): never a path
 
 
 class PfError(Exception):
@@ -246,7 +265,8 @@ def pf_password():
 def pf_request(path, method="GET", body=None, auth=None):
     """A request to Podfetch: (status, content type, body). auth: (user name, password) to try instead of the
     ones kept (the password read again once when Podfetch rejects it)."""
-    if not podfetch:
+    pool = getattr(trial, "pool", None) or podfetch
+    if not pool:
         raise PfError("pf_not_configured")
     for attempt in range(2):
         user, password = auth if auth is not None else (PF.get("username"), pf_password())
@@ -255,7 +275,7 @@ def pf_request(path, method="GET", body=None, auth=None):
         if body is not None:
             data, headers["Content-Type"] = json.dumps(body).encode(), "application/json"
         try:
-            r = podfetch.request(path, method, data, headers)
+            r = pool.request(path, method, data, headers)
         except (OSError, http.client.HTTPException) as e:  # also an answer broken off (IncompleteRead), no OSError
             raise PfError("pf_unreachable") from e
         if r.status in (401, 403):
@@ -523,6 +543,8 @@ def _directory(results, followed):
 def pf_find(term):
     """Podcasts to follow, from the podcast directory through Podfetch's search, the ones already followed marked (by
     their feed)."""
+    if term in (".", ".."):  # quote leaves dots as they are: a part of the path that would go elsewhere
+        return []
     found = pfj(f"/api/v1/podcasts/0/{urllib.parse.quote(term, safe='')}/search")
     return _directory((found.get("results") or []) if isinstance(found, dict) else [], _followed())[:30]
 
@@ -550,7 +572,7 @@ def pf_charts(country):
                                          headers={"User-Agent": "Matinee"})
             with urllib.request.urlopen(req, timeout=10) as r:
                 found = {x.get("collectionId"): x for x in json.loads(read_within(r, 15)).get("results") or [] if isinstance(x, dict)}
-        except (OSError, ValueError, KeyError, TypeError, AttributeError) as e:
+        except (OSError, ValueError, KeyError, TypeError, AttributeError, http.client.HTTPException) as e:
             log_net(f"Podcast charts ({country}): {e}", e)
             if kept:  # the ones from before, rather than nothing
                 return _directory(kept[1], _followed())
@@ -593,13 +615,13 @@ def service_url(value):
     url = str(value or "").strip().rstrip("/")
     if url and "://" not in url:
         url = "https://" + url
-    u = urllib.parse.urlsplit(url)
     try:
+        u = urllib.parse.urlsplit(url)
         port_ok = u.port is None or u.port > 0
-    except ValueError:  # not a number, or above 65535
-        port_ok = False
-    if (u.scheme not in ("http", "https") or not u.hostname or len(url) > 300 or u.query or u.fragment or u.username
-            or any(c.isspace() for c in url) or not SERVER_HOST.fullmatch(u.hostname) or not port_ok):
+    except ValueError:  # not a number, or above 65535; a bracket not closed ("http://[::1")
+        raise ValueError("service_bad_server") from None
+    if (u.scheme not in ("http", "https") or not u.hostname or len(url) > 300 or u.query or u.fragment
+            or u.username is not None or any(c.isspace() for c in url) or not SERVER_HOST.fullmatch(u.hostname) or not port_ok):
         raise ValueError("service_bad_server")
     return url
 
@@ -625,6 +647,32 @@ def use_service(name, settings):
         abs_creds.clear()
 
 
+configure_lock = threading.Lock()  # a service's settings, its file and the client in use change together
+
+
+@contextlib.contextmanager
+def trying(server_url, settings):
+    """This thread's requests go to a server being set up (see trial)."""
+    trial.pool, trial.settings = Pool(server_url), settings
+    try:
+        yield
+    finally:
+        trial.pool = trial.settings = None
+
+
+def take_service(name, settings, secret_file, kept):
+    """A service that has taken the sign-in: its file, the client and config.json, all at once."""
+    with configure_lock:
+        if kept is None:
+            secret_file.unlink(missing_ok=True)
+        else:
+            write_private(secret_file, json.dumps(kept))
+        with conf_changing() as c:
+            c[name] = settings
+        use_service(name, settings)  # in use once kept: a disk full (507) leaves the one there was
+        conf[name] = settings
+
+
 def configure_service(body):
     """{"service": "navidrome", "server", "username", "password"}, {"service": "audiobookshelf", "server", "key"},
     {"service": "podfetch", "server", "username", "password"} (both left empty for a Podfetch without sign-in),
@@ -633,11 +681,12 @@ def configure_service(body):
     if name not in SERVICE_FILES:
         raise ValueError("service_unknown")
     if body.get("remove"):
-        with conf_changing() as c:
-            c.pop(name, None)
-        conf.pop(name, None)
-        SERVICE_FILES[name].unlink(missing_ok=True)
-        use_service(name, None)
+        with configure_lock:
+            with conf_changing() as c:
+                c.pop(name, None)
+            conf.pop(name, None)
+            SERVICE_FILES[name].unlink(missing_ok=True)
+            use_service(name, None)
         if name in ("podfetch", "audiobookshelf"):  # what was kept here of it, and its progress not sent yet, go too
             offline.drop_kept("pod" if name == "podfetch" else "book")
         return
@@ -653,19 +702,13 @@ def configure_service(body):
         if not user or len(user) > 200:
             raise ValueError("service_missing_user")
         settings["username"] = user
-    before = ND if name == "navidrome" else ABS
-    use_service(name, settings)
     try:
-        if name == "navidrome":
-            nd_authenticate(secret)
-        else:
-            abs_authenticate(secret)
+        with trying(server_url, settings):  # what was there stays, signed in as before, until this has worked
+            kept = nd_try(secret) if name == "navidrome" else abs_try(secret)
     except Exception as e:  # also what is no answer of either (a 404 there, one that cannot be read)
-        use_service(name, before)  # what was there stays, signed in as before
         code = str(e) if isinstance(e, (NavidromeError, AbsError)) else ""
         raise ValueError("service_rejected" if code.endswith("auth_rejected") else "service_unreachable") from None
-    with conf_changing() as c:
-        c[name] = conf[name] = settings
+    take_service(name, settings, SERVICE_FILES[name], kept)
 
 
 def abs_login_token(server_url, user, password):
@@ -678,7 +721,7 @@ def abs_login_token(server_url, user, password):
             token = json.loads(read_within(r, 15))["user"]["token"]
     except urllib.error.HTTPError as e:
         raise ValueError("service_rejected" if e.code in (401, 403) else "service_unreachable") from None
-    except (OSError, ValueError, KeyError, TypeError):
+    except (OSError, ValueError, KeyError, TypeError, http.client.HTTPException):  # also no HTTP there
         raise ValueError("service_unreachable") from None
     if not isinstance(token, str) or not token:
         raise ValueError("service_unreachable")
@@ -714,7 +757,7 @@ def beside_jellyfin(name, jellyfin_url):
             with urllib.request.urlopen(tried[i] + path, timeout=4) as r:
                 data = json.loads(read_within(r, 4))
             found[i] = isinstance(data, dict) and answers(data)
-        except (OSError, ValueError, AttributeError):
+        except (OSError, ValueError, AttributeError, http.client.HTTPException):
             pass
 
     threads = [threading.Thread(target=probe, args=(i,), daemon=True) for i in range(len(tried))]
@@ -775,21 +818,13 @@ def configure_podfetch(server_url, body):
     if password and not user:
         raise ValueError("service_missing_user")
     settings = {"server": server_url, **({"username": user} if user else {})}
-    before = PF
-    use_service("podfetch", settings)
     try:
-        pfj("/api/v1/podcasts", auth=(user, password))
+        with trying(server_url, settings):  # what was there stays, signed in as before, until this has worked
+            pfj("/api/v1/podcasts", auth=(user, password))
     except (PfError, LookupError) as e:
-        use_service("podfetch", before)  # what was there stays, signed in as before
         code = str(e)
         raise ValueError("service_rejected" if code in ("pf_auth_rejected", "pf_login_required") else "service_unreachable") from None
-    if user:
-        write_private(PF_FILE, json.dumps({"password": password}))
-    else:
-        PF_FILE.unlink(missing_ok=True)
-    pf_creds.clear()
-    with conf_changing() as c:
-        c["podfetch"] = conf["podfetch"] = settings
+    take_service("podfetch", settings, PF_FILE, {"password": password} if user else None)
 
 
 def abs_book(item_id, at=None):

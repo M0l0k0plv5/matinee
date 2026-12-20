@@ -19,6 +19,6 @@ from backend import core, display  # noqa: E402  (only reads the config, starts 
 if not shutil.which("wlr-randr"):
     sys.exit("display-mode: wlr-randr is not installed, the display mode stays as it is")
 try:
-    display.apply_display(str(core.conf.get("display", "auto")))
+    display.apply_display(str(core.conf.get("display") or "auto"))  # null or "" too: the default
 except ValueError:
     sys.exit(f"display-mode: {core.conf.get('display')!r} is not a mode like 1920x1080@120")

@@ -184,6 +184,7 @@ def unpack(m, into):
             raise ReleaseError("package") from e
         if installed(part).get("commit") != m["commit"]:
             raise ReleaseError("package")
+        shutil.rmtree(target, ignore_errors=True)  # what is left of one half removed (by tidy(), cut off)
         os.replace(part, target)
     return target
 
@@ -196,14 +197,15 @@ def switch(link, target):
     os.replace(tmp, link)
 
 
-def tidy(link, keep=KEEP):
-    """Only the newest versions kept (by when they came), the one in use always."""
+def tidy(link, keep=KEEP, spare=None):
+    """Only the newest versions kept (by when they came), the one in use always, and `spare` (the one an update came
+    from: its way back, still running until Matinee starts again, though it may be the oldest after going back to it)."""
     vers = versions_dir(link)
     current = head(link)
     dirs = sorted((p for p in vers.iterdir() if p.is_dir() and COMMIT_ID.fullmatch(p.name)),
                   key=lambda p: p.stat().st_mtime, reverse=True)
     for p in dirs[keep:]:
-        if p.name != current:
+        if p.name not in (current, spare):
             shutil.rmtree(p, ignore_errors=True)
 
 
@@ -217,7 +219,7 @@ def install(link=None, m=None):
     target = unpack(m, versions_dir(link))
     os.utime(target)  # the newest, for tidy()
     switch(link, target)
-    tidy(link)
+    tidy(link, spare=before)
     return before, m["commit"]
 
 
@@ -268,7 +270,7 @@ def build(repo, out, key, base_url="", manifest_url="", version=""):
         (Path(d) / "head.tar").write_bytes(tar_of_head)
         with tarfile.open(Path(d) / "head.tar") as tar:
             tar.extractall(tree, filter="data")
-        (tree / ".from-kino").unlink(missing_ok=True)  # which Matinee commit it was made of (deploy/make-pro): not the devices'
+        (tree / ".from-kino").unlink(missing_ok=True)  # the commit it was made from (deploy/make-pro): not the devices'
         (tree / RELEASE_FILE).write_text(json.dumps(release, indent=1) + "\n")
         name = f"matinee-{commit[:12]}.tar.gz"
         with tarfile.open(out / name, "w:gz") as tar:

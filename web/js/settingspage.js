@@ -232,7 +232,10 @@ Object.assign(views, {
     const r = await fetch(`/subtitles/search?id=${encodeURIComponent(id)}&lang=${encodeURIComponent(lang)}`);
     const data = await r.json().catch(() => ({}));
     if (gen !== renderGen) return;
-    if (!r.ok) throw new Error(data.error || t("subsFailed"));
+    if (!r.ok) { // in plain words; the reason (an exception's text from the backend) only in the log
+      console.warn("Subtitle search failed:", data.error ?? r.status);
+      throw new Error(t("subsFailed"));
+    }
     const box = $("#sublist");
     if (!box) return;
     const chips = [["de", "Deutsch"], ["en", "English"], ["fr", "Français"], ["es", "Español"], ["nl", "Nederlands"]].map(([v, label]) =>

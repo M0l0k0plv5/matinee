@@ -22,7 +22,13 @@ function curtainTitle(el) {
 }
 let statusTick = null; // while a player is in front: back in Matinee's window, look at once whether it has closed
 addEventListener("focus", () => statusTick?.());
+let playStarting = false; // a press again while the backend starts the player (OK twice): not a second start
 async function startPlayback(path, body) {
+  if (playStarting) return;
+  playStarting = true;
+  try { await startingPlayback(path, body); } finally { playStarting = false; }
+}
+async function startingPlayback(path, body) {
   shelfCache.clear(); // what is being watched changes with it
   forgetHome();
   curtain.classList.add("on");
@@ -112,6 +118,8 @@ document.addEventListener("error", (e) => {
     title.textContent = img.alt;
     return img.replaceWith(title);
   }
+  // one album's cover in an artist's fan: the others stay
+  if (img.closest(".mosaic")?.querySelectorAll("img").length > 1) return img.remove();
   img.closest(".poster")?.remove();
 }, true);
 // One the browser has already (a page built again: Back, a title marked as watched, the return from a video) is there

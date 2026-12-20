@@ -39,7 +39,8 @@ UtmpIdentifier=tty1
 UtmpMode=user
 
 # Hardening: if Chromium or mpv were ever exploited, the rest of the system stays out of reach.
-# The system is read-only (the home directory, with Matinee's config and caches, stays writable),
+# The system is read-only (the home directory, with Matinee's config and caches, stays writable: ProtectSystem=strict
+# leaves /home, /root and /run/user to ProtectHome, which is not set),
 # no privilege gain via setuid, no kernel tuning or modules. Not used on purpose: PrivateDevices
 # (graphics and input), MemoryDenyWriteExecute (JavaScript JIT), RestrictNamespaces (Chromium's sandbox).
 NoNewPrivileges=yes

@@ -83,7 +83,7 @@ end
 local function text(an, x, y, size, alpha, s, bold, color)
     -- shown as it is, never read as ASS: a backslash loses its meaning by a zero-width letter after it (as mpv's
     -- own scripts do it; doubled, "\\n" still broke the line)
-    s = s:gsub("\\", "\\\239\187\191"):gsub("{", "\\{"):gsub("\n", " ")
+    s = tostring(s or ""):gsub("\\", "\\\239\187\191"):gsub("{", "\\{"):gsub("[\r\n]", " ")
     -- the messages' box (background-box in mpv.conf) is drawn in the shadow's color: made clear here
     return string.format("{\\an%d\\pos(%d,%d)\\fs%d\\b%d\\bord0\\shad0\\4a&HFF&\\1c&H%s&\\1a&H%s&}%s",
         an, x, y, size, bold and 1 or 0, color or "F7F5F5", alpha, s)
@@ -116,7 +116,8 @@ local function ends_at(from, dur)
     local speed = mp.get_property_number("speed") or 1
     if not speed or speed <= 0 then speed = 1 end
     local left = (dur - from) / speed
-    if left ~= left or left == math.huge or left == -math.huge then return "" end
+    -- not a number, or a length no video has (a broken file's): os.date cannot say when (an error in Lua 5.3+)
+    if left ~= left or math.abs(left) > 1e7 then return "" end
     local formatted = os.date(opts.ends, math.floor(os.time() + left + 0.5))
     return formatted and (formatted:gsub(" 0(%d:)", " %1")) or ""
 end
@@ -601,6 +602,11 @@ mp.register_script_message("kino-quit", fade_quit)
 
 mp.register_event("start-file", function()
     if quitting then return end -- going into the black to quit: that fade ends the player, it is not cut short
+    -- a seek being chosen in the video before is not one in this (its timer, or play pressed, went there)
+    if hold_timer then hold_timer:kill() hold_timer = nil end
+    if scrub_timer then scrub_timer:kill() scrub_timer = nil end
+    scrub_to = nil
+    preview_hide()
     fade_pending = true
     if curtain_timer then curtain_timer:kill() curtain_timer = nil end
     draw_curtain(1) -- the next episode too comes out of the black

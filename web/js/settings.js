@@ -421,15 +421,16 @@ function settingsPart() {
 }
 
 async function unhideAll() {
+  // the line above the button, which goes with them
+  const lines = [...view.querySelectorAll(".f")], near = lines[lines.indexOf(document.activeElement) - 1]?.dataset.k;
   const r = await fetch("/unhide", { method: "POST", headers: JSON_HEADERS, body: "{}" }).catch(() => null);
   if (!r?.ok) return toast(t("saveFailed"), 4000);
-  hidden = { nextup: [], albums: [], books: [] };
+  hidden = { nextup: [], albums: [], books: [], episodes: [] };
   shelfCache.clear();
   forgetHome();
+  forgetPods(); // the podcasts' episodes begun too
   toast(t("unhidden"));
-  await render(current);
-  const sel = view.querySelector('[data-opt="screensaver"].sel'); // near where the button was
-  if (sel) focusEl(sel, false);
+  await render(current, near);
 }
 
 // OK on a line of the settings: its choices, the one set ticked and chosen, as the options are

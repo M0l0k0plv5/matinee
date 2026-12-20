@@ -30,7 +30,7 @@ tests/make-screenshots
 ```
 
 Writes the README's pictures to `docs/screenshots/`: Matinee against the fake Jellyfin with made-up titles and pictures
-drawn by ffmpeg, so nothing from a real library ends up in the repository.
+drawn by headless Chromium, so nothing from a real library ends up in the repository.
 
 ## Layout
 

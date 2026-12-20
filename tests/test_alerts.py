@@ -108,6 +108,18 @@ r.append(look(a, "disk:", n=3))
 r.append([alerts.service_problem(lambda e=e: {"configured": True, "ready": False, "error": e})
           for e in ("nd_auth_rejected", "abs_login_required", "pf_unreachable")])
 r.append([alerts.service_problem(lambda: {"configured": False}), alerts.service_problem(lambda: {"configured": True, "ready": True})])
+def full(*_):
+    raise OSError(28, "No space left on device")
+alerts.write_private = full                        # the disk full: alerts.json not written
+def look_full(a, *now, n=1):
+    wrong.clear(); wrong.update(now); out.clear()
+    for _ in range(n):
+        try:
+            a.look("https://example.com/another")
+        except OSError:
+            pass
+    return list(out)
+r.append(look_full(alerts.Alerts(), "disk:", n=6))
 print(json.dumps(r))
 """
         home = temp_dir("kino-alerts-")
@@ -122,6 +134,7 @@ print(json.dumps(r))
         self.assertEqual(r[5:7], [[], ["Podfetch signed in again"]], "tried again until it gets through, then once")
         self.assertEqual(r[7], ["signin", "signin", "gone"])
         self.assertEqual(r[8], [None, None])
+        self.assertEqual(r[9], ["Messages from this TV are on", "The disk is nearly full"], "each once, also with the disk full")
 
 
 if __name__ == "__main__":

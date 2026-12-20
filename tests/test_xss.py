@@ -4,6 +4,8 @@ import json
 import time
 import unittest
 
+from helpers import temp_dir
+from test_network import fake_network
 from test_ui import HAVE_CHROMIUM, UiBase, UiLayoutTest
 
 # out of a text and out of an attribute in double quotes alike; an element of its own if either lets it through
@@ -39,7 +41,17 @@ class UiXssTest(UiBase):
     podfetch = True
     section = None
 
-    PAGES = UiLayoutTest.PAGES + [("podcasts", {}), ("podcast", {"id": "p1"}), ("podsearch", {})]
+    PAGES = UiLayoutTest.PAGES + [("wifi", {})]
+
+    @classmethod
+    def setUpClass(cls):
+        # names anyone nearby gives their Wi-Fi and their Bluetooth devices
+        cls.extra_env = fake_network(temp_dir("kino-xss-nm-"), networks=[{"ssid": "Home" + MARK, "signal": 80, "security": "WPA2"}])
+        super().setUpClass()
+        bt = json.loads(cls.bt_state.read_text())
+        for device in bt["devices"].values():
+            device["name"] += MARK
+        cls.bt_state.write_text(json.dumps(bt))
 
     def setUp(self):
         super().setUp()  # Jellyfin's library made anew for each test: given the names after it
@@ -73,6 +85,7 @@ class UiXssTest(UiBase):
         # the names reached these pages as text: the test looked at something (the settings'
         # come from elsewhere)
         self.assertLessEqual({"home", "item", "library", "search", "music", "album", "artist", "playlist", "books", "book",
+                              "wifi", "bluetooth",
                               "podcasts", "podcast"}, set(plain))
 
 

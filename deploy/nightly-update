@@ -45,7 +45,8 @@ if [ -f "$KINO/RELEASE" ] && [ ! -e "$KINO/.git" ]; then
   current() { release head; }
   fetch_newest() { release newest; }
   set_newest() { release install >/dev/null; }
-  set_to() { release switch "$1" >/dev/null; }
+  # going back by the release.py of the version gone back to: the one in use may be what does not start
+  set_to() { as_owner python3 "$(dirname "$(readlink -f "$KINO")")/$1/backend/release.py" switch "$1" >/dev/null; }
   PROBATION="${KINO_UPDATE_PROBATION:-$(getent passwd "$OWNER" | cut -d: -f6)/.local/state/kino/update}"
 else
   current() { as_owner git -C "$KINO" rev-parse HEAD; }
@@ -102,8 +103,14 @@ fi
 systemctl restart kino || systemctl start kino || { echo "Updated, but Matinee could not be started again." >&2; exit 1; }
 rm -f "$STATE/restart"
 if answers; then
-  current > "$STATE/good"
+  now="$(current)"
+  echo "$now" > "$STATE/good"
   rm -f "$STATE/bad" "$STATE/previous"  # (bad: left by versions before, which kept one of their own here)
+  # one that fell over at once was gone back from by kino --session's probation meanwhile: the one before answers
+  if [ "$now" != "$newest" ]; then
+    echo "The new version did not start: kino --session went back to the one before, Matinee started again." >&2
+    exit 1
+  fi
   echo "Updated, Matinee started again."
   exit 0
 fi
@@ -119,7 +126,7 @@ if [ "$good" = "$broken" ]; then
   echo "Updated, but Matinee does not answer, and there is no version before it to go back to." >&2
   exit 1
 fi
-as_owner sh -c 'rm -f "$1/from" "$1/to" "$1/tries"; echo "$2" > "$1/bad"' sh "$PROBATION" "$broken"
+as_owner sh -c 'mkdir -p "$1"; rm -f "$1/from" "$1/to" "$1/tries"; echo "$2" > "$1/bad"' sh "$PROBATION" "$broken"
 set_to "$good" || { echo "Going back to $good failed." >&2; exit 1; }
 systemctl restart kino || systemctl start kino
 if answers; then

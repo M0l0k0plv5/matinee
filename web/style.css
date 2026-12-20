@@ -410,7 +410,9 @@ body:has(#nowbar:not([hidden])) .settings { padding-bottom: var(--sp-28); } /* a
 .srow .sval { color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .srow[data-action="choose"] .sval::after, .srow[data-action="wxplace"] .sval::after, .srow[data-action="bluetooth"] .sval::after,
 .srow[data-action="settingspart"] .sval::after, .srow[data-action="libcheck"] .sval::after,
-.srow[data-action="controls"] .sval::after, .srow[data-action="simple"] .sval::after { content: "›"; margin-left: var(--sp-3); }
+.srow[data-action="controls"] .sval::after, .srow[data-action="simple"] .sval::after,
+.srow:is([data-action="wifi"], [data-action="hdmi"], [data-action="phoneremote"], [data-action="transferin"], [data-action="welcome"],
+  [data-action="support"], [data-action="diagnose"], [data-action="legal"]) .sval::after { content: "›"; margin-left: var(--sp-3); }
 /* the library check: a film as it is, an arrow, as it would be; each with its poster small */
 .srow.lc { justify-content: flex-start; gap: var(--sp-5); padding-block: var(--sp-3); }
 .srow.lc .sval { margin-left: auto; padding-left: var(--sp-5); }
@@ -565,7 +567,15 @@ body:has(#nowbar:not([hidden])) .settings { padding-bottom: var(--sp-28); } /* a
   gap: var(--gap-dock); padding: var(--dock-pad) var(--dock-pad) var(--sp-3); margin-bottom: var(--edge-bottom);
   border-radius: calc(var(--r-lg) + var(--dock-pad)); background: var(--glass-light); backdrop-filter: var(--bar-blur, var(--liquid-blur));
   border: var(--glass-edge); box-shadow: var(--liquid-rim), var(--shadow-focus); }
-.menu .tiles[data-n="7"] { --tile-w: calc(10.5 * var(--u)); --gap-dock: var(--sp-5); } /* all of them (music, audiobooks, podcasts and the search): the narrower each tile, all on the screen */
+/* the more tiles on it, the narrower each: all on the screen, up to every service, the search and six of the TV's
+   other inputs */
+.menu .tiles[data-n="7"] { --tile-w: calc(10.5 * var(--u)); --gap-dock: var(--sp-5); }
+.menu .tiles[data-n="8"] { --tile-w: calc(9.2 * var(--u)); --gap-dock: var(--sp-4); }
+.menu .tiles[data-n="9"] { --tile-w: calc(8.4 * var(--u)); --gap-dock: var(--sp-3); }
+.menu .tiles[data-n="10"] { --tile-w: calc(7.5 * var(--u)); --gap-dock: var(--sp-3); }
+.menu .tiles[data-n="11"] { --tile-w: calc(6.75 * var(--u)); --gap-dock: var(--sp-3); }
+.menu .tiles[data-n="12"] { --tile-w: calc(6.1 * var(--u)); --gap-dock: var(--sp-3); }
+.menu .tiles[data-n="13"] { --tile-w: calc(5.6 * var(--u)); --gap-dock: var(--sp-3); }
 .menu .tiles .card.land { width: var(--tile-w); }
 /* each tile is its service's app icon: its colors edge to edge, the logo large on them, and what
    it holds only on the shelf above (a fan in the tile told the same twice and made the logo jump aside) */
@@ -580,7 +590,6 @@ body:has(#nowbar:not([hidden])) .settings { padding-bottom: var(--sp-28); } /* a
 .menu .tiles [data-k=menu-music] { --glow: var(--glow-navidrome); --face: var(--app-service); }
 .menu .tiles [data-k=menu-books] { --glow: var(--glow-books); --face: var(--app-service); }
 .menu .tiles [data-k=menu-podcasts] { --glow: var(--glow-podcasts); --face: var(--app-service); }
-.menu .tiles [data-k=menu-tv] { --glow: var(--glow-tv); --face: var(--app-service); }
 .menu .tiles [data-k=menu-search] { --face: var(--app-search); }
 /* the tile of what plays: its cover over the symbol, dimmed while paused */
 .menu .tiles .art img.now { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; border-radius: inherit; z-index: 1; }
@@ -809,7 +818,7 @@ body:has(#view > .menu) #nowbar { display: none; }
 .card .art.channel.showing .ph { inset: var(--sp-3) auto auto var(--sp-4); z-index: 2; display: block; padding: 0;
   font-size: var(--t-headline); text-shadow: var(--shadow-label); }
 .card .art.channel.showing .badge, .card .art.channel.showing .progress { z-index: 2; }
-/* the hero of a video: long titles of the broadcasters in at most two lines, a size smaller */
+/* the hero of a video or a programme: long titles in at most two lines, a size smaller */
 #hero .kicker + .title { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
 /* a title cut to its lines keeps the letters below the line (g, p, y), which its tight line height puts outside */
 #hero .kicker + .title, #stage-title .title { padding-bottom: 0.14em; }

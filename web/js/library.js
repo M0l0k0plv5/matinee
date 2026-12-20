@@ -140,8 +140,9 @@ async function seriesView(series, seasonId, similar = false) {
     api(`/Shows/${series.Id}/Seasons?userId=${USER}${missing ? "" : "&isMissing=false"}`),
     api(`/Shows/NextUp?userId=${USER}&seriesId=${series.Id}&Limit=1&${FIELDS}`),
   ]);
-  seasons.Items = seasons.Items.filter((s) => s.IndexNumber !== 0 // specials stay out of the way
-    && (!isMissing(s) || BADGES.seasons[s.Id]?.[1] > 0));
+  const shown = seasons.Items.filter((s) => !isMissing(s) || BADGES.seasons[s.Id]?.[1] > 0);
+  // specials stay out of the way, but for a show that has nothing else
+  seasons.Items = shown.some((s) => s.IndexNumber !== 0) ? shown.filter((s) => s.IndexNumber !== 0) : shown;
   const next = nextUp.Items[0];
   const selected = seasonId ?? next?.SeasonId ?? (seasons.Items.find((s) => !isMissing(s)) ?? seasons.Items[0])?.Id;
 
@@ -159,7 +160,7 @@ async function seriesView(series, seasonId, similar = false) {
   showDetailArt(series);
   view.dataset.series = series.Id;
   if (similar) fillSimilar(renderGen, series.Id, t("similarShows"));
-  await loadEpisodes(series.Id, selected, next?.Id);
+  if (selected) await loadEpisodes(series.Id, selected, next?.Id); // no season at all: no episodes to ask for
 }
 
 const isMissing = (e) => e.LocationType === "Virtual";

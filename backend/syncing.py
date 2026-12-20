@@ -315,8 +315,9 @@ class Sync:
                                 else:
                                     data = {**{k: v for k, v in data.items() if not allowed(k)}, **{e["k"]: e["v"] for e in order}}
                         write_private(path, json.dumps(data, indent=2) + "\n" if path == CONF_FILE else json.dumps(data))
+                        if path == CONF_FILE:  # in use as written, before a change from the settings can come between
+                            take_synced_settings(data)
                     if path == CONF_FILE:
-                        take_synced_settings(data)
                         broadcast("settings")  # the page takes them too
             known["names"] = list(SYNC_NAMES)
             self._save_known()

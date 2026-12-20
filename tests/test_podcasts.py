@@ -120,6 +120,7 @@ class PodfetchSessionTest(unittest.TestCase):
         self.assertEqual(r["podcasts"][0]["art"], "https://art.example/111.jpg")
         self.assertEqual(r["podcasts"][1]["art"], "", "only a picture over https")
         self.assertEqual(self.b.request("/pf/find?q=z")[1], {"podcasts": []}, "two letters at least")
+        self.assertEqual(self.b.request("/pf/find?q=..")[1], {"podcasts": []}, "no part of the path that goes elsewhere")
         code, added = self.b.request("/pf/follow", {"id": 222})
         self.assertEqual(code, 200)
         self.assertEqual(self.pf.followed, [222])

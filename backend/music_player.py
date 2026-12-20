@@ -82,6 +82,12 @@ class MusicPlayer:
                 pass
             sock.unlink(missing_ok=True)
             raise
+        try:  # the commands' connection reads only answers: events kept on it would pile up as long as mpv runs
+            conns[0].command("disable_event", "all")
+        except OSError:
+            pass  # gone already: the monitor ends it
+        if self.ctl is not None:  # of an mpv that ended, its monitor not through yet (which leaves the new one's be)
+            self.ctl.close()
         self.ctl = conns[0]
         threading.Thread(target=self.monitor, args=(proc, conns[1], sock), daemon=True).start()
 

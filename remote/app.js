@@ -37,7 +37,8 @@ const WORDS = {
     signIn: "Anmelden", signInNote: "Mit deinem Jellyfin-Konto.", server: "Server", user: "Benutzername", password: "Passwort",
     signInButton: "Anmelden", signingIn: "Anmelden…", wrongLogin: "Benutzername oder Passwort ist falsch.",
     noServer: "Der Server ist nicht erreichbar.", devices: "Matinee", noDevices: "Kein Gerät mit Matinee ist an.",
-    noDevicesHint: "Schalte einen Matinee ein, der mit diesem Jellyfin-Konto angemeldet ist. Er erscheint dann von selbst hier.", serverHint: "Neuer Versuch läuft…", signOut: "Abmelden",
+    noDevicesHint: "Schalte ein Gerät mit Matinee ein, das mit diesem Jellyfin-Konto angemeldet ist. Es erscheint dann von selbst hier.",
+    serverHint: "Neuer Versuch läuft…", signOut: "Abmelden",
     on: "Verbunden", off: "Nicht erreichbar", audio: "Ton", subtitles: "Untertitel", subtitlesOff: "Aus",
     padLabel: "Wischen zum Bewegen, tippen zum Auswählen", back: "Zurück", home: "Home", menu: "Menü", quieter: "Leiser",
     louder: "Lauter", playPause: "Wiedergabe/Pause", search: "Suchen", sent: "Gesendet", failed: "Nicht gesendet",
@@ -404,6 +405,14 @@ $("seek").addEventListener("change", async () => {
   await playstate("Seek", `?seekPositionTicks=${Math.round(Number($("seek").value) * 1e7)}`);
   seekTimer = setTimeout(() => (seeking = false), 2500); // until the next report says where it is now
 });
+// let go without a change (back where it began, or the touch taken over by scrolling): no "change" comes, and the
+// slider follows the reports again all the same
+for (const type of ["pointerup", "pointercancel", "touchend", "touchcancel"]) {
+  $("seek").addEventListener(type, () => {
+    clearTimeout(seekTimer);
+    seekTimer = setTimeout(() => (seeking = false), 2500);
+  });
+}
 
 $("searchForm").addEventListener("submit", async (e) => {
   e.preventDefault();
@@ -711,6 +720,7 @@ async function pick(item) {
     if (err instanceof SignedOut) return signedOut(t("signedOut"));
     return toast(t("noServer"));
   }
+  if ($("library").hidden) return; // left meanwhile: not asked over another page
   const title = item.Type === "Episode" ? [item.SeriesName, episodeNo(item), item.Name].filter(Boolean).join(" · ") : item.Name;
   const at = (item.UserData?.PlaybackPositionTicks || 0) / 1e7;
   sheet(title, at > 0

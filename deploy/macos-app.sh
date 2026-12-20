@@ -11,6 +11,10 @@ DIR="$(cd "$(dirname "$0")/.." && pwd)"
 NAME="${KINO_NAME:-Matinee}"
 APP="${KINO_APP:-$HOME/Applications/$NAME.app}"
 SLUG="$(printf %s "$NAME" | tr 'A-Z' 'a-z' | tr -cs 'a-z0-9' '-' | sed 's/^-*//; s/-*$//')"
+# its own folders are named by it: a name without a letter or digit of a-z, 0-9 would give none, and the first Matinee's shared
+[ -n "$SLUG" ] || { echo "!! KINO_NAME needs a letter or digit from a-z or 0-9: $NAME" >&2; exit 1; }
+# the name in Info.plist, which is XML
+XML_NAME="$(printf %s "$NAME" | sed 's/&/\&amp;/g; s/</\&lt;/g; s/>/\&gt;/g')"
 # the first Matinee keeps the usual places; a second one gets its own, or both would share port, settings and profile
 OWN=""
 if [ "$SLUG" != matinee ]; then
@@ -53,8 +57,8 @@ cat > "$APP/Contents/Info.plist" <<PLIST
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0"><dict>
-  <key>CFBundleName</key><string>$NAME</string>
-  <key>CFBundleDisplayName</key><string>$NAME</string>
+  <key>CFBundleName</key><string>$XML_NAME</string>
+  <key>CFBundleDisplayName</key><string>$XML_NAME</string>
   <key>CFBundleIdentifier</key><string>local.$SLUG.launcher</string>
   <key>CFBundleExecutable</key><string>Matinee</string>
   <key>CFBundleIconFile</key><string>Matinee</string>

@@ -15,6 +15,13 @@ SUPPORT_MAX = 20 * 1024 * 1024
 SUPPORT_TIMEOUT = float(os.environ.get("KINO_SUPPORT_TIMEOUT", "60"))
 
 
+class _NotOn(urllib.request.HTTPRedirectHandler):
+    """Sent to another address: a failure, not followed (as a GET without the report, its 200 taken for "sent")."""
+
+    def redirect_request(self, *args, **kwargs):
+        return None
+
+
 def support_url():
     """Where reports go: KINO_SUPPORT_URL, else the first line of deploy/support-url; "" when nobody receives them.
     Only HTTPS (the report says much about the home it comes from), or HTTP to this computer itself (tests)."""
@@ -60,7 +67,7 @@ def support_send(version=""):
                                      headers={"Content-Type": "application/gzip", "User-Agent": "Matinee",
                                               "X-Kino-Version": str(version)[:40]})
         try:
-            with urllib.request.urlopen(req, timeout=SUPPORT_TIMEOUT) as resp:
+            with urllib.request.build_opener(_NotOn).open(req, timeout=SUPPORT_TIMEOUT) as resp:
                 resp.read(1024)
         except OSError as e:  # URLError, HTTPError, a timeout
             print(f"Support report not sent: {e}", flush=True)

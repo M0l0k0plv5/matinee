@@ -37,7 +37,7 @@ function podLatest(gen, kept) {
     podKept = { data, sig, checked: true };
     const put = () => {
       if (gen !== renderGen || podKept?.data !== data) return; // gone on: the next start has it without asking
-      const busy = 3000 - (Date.now() - lastKey);
+      const busy = Math.max(3000 - (Date.now() - lastKey), options.hidden && reader.hidden ? 0 : 1000); // nor under the options or the reader (liveRefresh)
       if (busy > 0 || polling) return setTimeout(put, Math.max(busy, 1000)); // not under a key being pressed
       refresh();
     };

@@ -10,7 +10,7 @@ settings, a remote's digit keys type the digits.
 | Left / Right | Navigate | Move the seek mark 10 s back / forward (held: faster) |
 | Up / Down | Navigate | Louder / quieter at once, held on and on; on a channel live: the next channel / the one before |
 | OK / Enter | Open, play | Pause; skip the intro; next episode during the credits; go to the seek mark |
-| Long-press OK | Options for what is chosen (My List, watched, heard, a star, follow a channel, start over, an episode's show); the settings of where you are; the main menu | – |
+| Long-press OK | Options for what is chosen (My List, watched, heard, a star, stop following a podcast, start over, an episode's show); the settings of where you are; the main menu | – |
 | Menu (Tab during a video) | Volume: up / right louder, down / left quieter | Info panel; on a channel live the volume, as when browsing |
 | Volume keys | Louder / quieter, the bar shown | Louder / quieter |
 | Home held / Play held | Main menu / sleep timer | – / sleep timer |

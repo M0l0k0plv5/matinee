@@ -205,6 +205,9 @@ def git_head(ref="HEAD"):
 
 
 def start_probation(before, after):
+    # the version running, if on probation itself, is not the one to pass any more: a ping of its page before the
+    # restart would end the new one's probation (its files) before it ever started
+    _probation["to"] = None
     try:
         PROBATION.mkdir(parents=True, exist_ok=True)
         if not probation_file("to"):  # a version still on probation keeps the last good one as where to go back to

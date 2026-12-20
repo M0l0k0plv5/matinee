@@ -127,7 +127,7 @@ function typeText(raw) {
   if (current.name === "svcentry" && !secret) text = text.replace(/ /g, "");
   if (!text) return;
   shift(false);
-  typeKey(text.slice(0, 500));
+  typeKey(text.slice(0, 500), true);
 }
 // Jellyfin's remote control (a phone, its web app's cast menu: remote_command in backend/live_events.py). Its keys go
 // through the keys' own handling as the remote's do; its text is typed into the search open, as pasted, or opens the

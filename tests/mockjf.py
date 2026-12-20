@@ -269,6 +269,7 @@ class MockJellyfin:
         self.user_changes = []    # what was changed of users, in order: ("name" | "password", user id, the new one)
         self.logins = []          # the DeviceId of each sign-in
         self.logouts = []         # the DeviceId of each session ended
+        self.logout_delay = 0     # seconds until a session is ended (a server that does not answer)
         self.similar_delay = 0
         self.items_delay = 0
         self.views_delay = 0     # seconds until the libraries are listed (a slow line)
@@ -680,6 +681,7 @@ class MockHandler(BaseHTTPRequestHandler):
             m.refreshes += 1
             return self.send_empty()
         if p == "/Sessions/Logout":
+            time.sleep(m.logout_delay)
             m.logouts.append(device)
             return self.send_empty()
         if p == "/Sessions/Capabilities/Full":

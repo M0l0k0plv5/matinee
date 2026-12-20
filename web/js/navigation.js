@@ -31,6 +31,7 @@ async function render(entry, focusKey, scrollTop = 0) {
   delete view.dataset.liveHero;
   delete view.dataset.plainHero;
   clearTimeout(heroTimer); // a picture for the page before's focus, not to come after it
+  if (!again) clearTimeout(seasonTimer); // nor a season's episodes into another page
   try {
     await views[entry.name](entry.args || {}, focusKey);
     if (USER) loadBadges(); // at most every few minutes; counts that change go onto the page as it stands

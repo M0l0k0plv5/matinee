@@ -64,16 +64,19 @@ function shift(on) {
   $(".keys")?.classList.toggle("shifted", on);
 }
 
-function typeKey(val) {
-  if (val === "shift") return shift(!shifted);
+// text: pasted or sent from a phone, put in as it is ("del" or "shift" there are words, not keys)
+function typeKey(val, text = false) {
+  if (val === "shift" && !text) return shift(!shifted);
   if (shifted && val.length === 1) { val = val.toUpperCase(); shift(false); }
   let q = current.args?.q || "", at = Math.min(caret ?? q.length, q.length);
-  if (val === "del") {
+  if (val === "del" && !text) {
     if (!at) return;
     q = q.slice(0, at - 1) + q.slice(at);
     at--;
   } else {
-    if (val === " " && (!at || q[at - 1] === " " || q[at] === " ")) return; // no space first, never two
+    // no space first, never two; a password or a network's key takes them as they are
+    const secret = current.name === "svcentry" && SVC_SECRET.has(current.args.field);
+    if (val === " " && !secret && (!at || q[at - 1] === " " || q[at] === " ")) return;
     q = q.slice(0, at) + val + q.slice(at);
     at += val.length;
   }

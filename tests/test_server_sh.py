@@ -29,7 +29,8 @@ FAKES = {
     "pacman": LOG + 'case " $* " in *" podman "*) case " $* " in *" crun "*) ;; *)\n'
               '  echo ":: There are 3 providers available for oci-runtime:"; echo "Enter a number (default=1): "\n'
               '  echo "error: invalid number" >&2; exit 1;; esac;; esac\n',
-    "apt-get": LOG, "dnf": LOG, "zypper": LOG, "podman": LOG, "chcon": LOG,
+    "apt-get": LOG, "dnf": LOG, "zypper": LOG, "podman": LOG,
+    "chcon": LOG + '[ -z "$FAKE_CHCON_FAILS" ] || { echo "chcon: Operation not supported" >&2; exit 1; }\n',
     "systemctl": LOG + 'case "$1" in is-active) [ -n "$FAKE_KINO_ACTIVE" ];; esac\n',
     "smbpasswd": 'echo "smbpasswd $* $(cat | tr "\\n" " ")" >> "$FAKE_LOG"\n',
     "getent": '[ -n "$FAKE_NAME_KNOWN" ]\n',
@@ -204,6 +205,9 @@ class ServerShTest(unittest.TestCase):
         (self.sys / "sys" / "fs" / "selinux" / "enforce").write_text("1")
         self.run_server_sh("opensuse")  # openSUSE has no selinuxenabled: the kernel's own file tells
         self.assertEqual(self.calls("chcon"), [f"-R -t samba_share_t {self.media}"])
+        r = self.run_server_sh("opensuse", chcon_fails="1")  # the media on an exFAT drive: no SELinux marks there
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        self.assertIn("==> Done.", r.stdout, "the share set up all the same")
 
     def test_own_name_made_known_when_nothing_answers_for_it(self):
         hosts = self.sys / "etc" / "hosts"

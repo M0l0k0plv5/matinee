@@ -144,16 +144,18 @@ if [ -z "$PASSWORD" ]; then
 fi
 printf '%s\n%s\n' "$PASSWORD" "$PASSWORD" | sudo smbpasswd -s -a "$USER_NAME" >/dev/null
 mkdir -p "$CONF"
-# as JSON (a name or a password kept from before may hold a quote), for this user only: also a share.json there before
-python3 -c 'import json, os, sys
+# as JSON (a name or a password kept from before may hold a quote), for this user only: also a share.json there before.
+# The password in the environment, not among the arguments, which any user on the computer can read (ps)
+KINO_SHARE_PASSWORD="$PASSWORD" python3 -c 'import json, os, sys
 fd = os.open(sys.argv[1], os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
 os.fchmod(fd, 0o600)
 with os.fdopen(fd, "w") as f:
-    f.write(json.dumps({"name": "Matinee", "user": sys.argv[2], "password": sys.argv[3]}) + "\n")' "$CONF/share.json" "$USER_NAME" "$PASSWORD"
+    f.write(json.dumps({"name": "Matinee", "user": sys.argv[2], "password": os.environ["KINO_SHARE_PASSWORD"]}) + "\n")' "$CONF/share.json" "$USER_NAME"
 # Fedora and openSUSE: SELinux lets Samba only at folders marked for it (asked of the kernel: openSUSE has no
 # selinuxenabled by itself)
 if [ -e "$SYS/sys/fs/selinux/enforce" ]; then
-  sudo chcon -R -t samba_share_t "$MEDIA"
+  # a folder on a drive without SELinux's marks (exFAT, NTFS: its mount sets them): not the end of the setup
+  sudo chcon -R -t samba_share_t "$MEDIA" || echo "   (not marked for Samba: SELinux may keep it from sharing $MEDIA)" >&2
 fi
 # Samba looks up this computer's own name on every connection: without an answer from /etc/hosts or systemd (openSUSE
 # has neither for it) it asks the DNS server, and one that does not answer (some routers) holds each connection up

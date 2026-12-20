@@ -407,18 +407,19 @@ def setup_jellyfin(body):
                              "Content-Type": "application/json"})
         r = json.loads(resp.body) if resp.status < 400 else {}
         token, user_id = r["AccessToken"], r["User"]["Id"]
-    except (OSError, ValueError, KeyError, TypeError):
+    except (OSError, ValueError, KeyError, TypeError, http.client.HTTPException):  # also no HTTP there (another port's)
         raise ValueError("service_rejected" if resp is not None and resp.status == 401 else "service_unreachable") from None
     with login_lock:
         before = (core.SERVER, jellyfin, conf.get("username"), state.get("token"), state.get("user_id"))
-        core.SERVER, jellyfin = url, pool
-        conf["username"] = user
-        state.update(token=token, user_id=user_id)
-        save_state()
+        # kept first, then in use: a disk full (507) leaves Matinee with the server it has, not the new one in memory
+        # only (or its token kept for the server before)
         with conf_changing() as c:
             c.update(server=url, username=user)
             c.pop("password", None)
-        conf.update(server=url)
+        write_private(STATE_FILE, json.dumps({**state, "token": token, "user_id": user_id}))
+        core.SERVER, jellyfin = url, pool
+        conf.update(server=url, username=user)
+        state.update(token=token, user_id=user_id)
         login_error = None
         if before[4] and str(state.get("user_id") or "").replace("-", "") != before[4].replace("-", ""):
             forget_person()  # someone else (Sign In Everywhere, another user in the settings)

@@ -20,6 +20,7 @@ fi
 # the backend: the page's cookie first (only Matinee's page may talk to it, see allowed() in backend/http_api.py)
 JAR="$(mktemp)"
 trap 'rm -f "$JAR"' EXIT
+trap 'exit 130' INT TERM  # dash runs the EXIT trap on exit only, not when a signal ends it: the page's cookie gone too
 if ! curl -s -m 5 -o /dev/null -c "$JAR" "$URL/"; then
   bad "Matinee does not answer on $URL"
 else

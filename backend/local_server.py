@@ -26,6 +26,8 @@ LOCAL_KEEP_TEXT = "Matinee keeps this file here so that Jellyfin watches this fo
 LOCAL_FOLDERS = {"de": (("Filme", "movies"), ("Serien", "tvshows")), "en": (("Movies", "movies"), ("Shows", "tvshows")),
                  "fr": (("Films", "movies"), ("Séries", "tvshows")), "es": (("Películas", "movies"), ("Series", "tvshows")),
                  "nl": (("Films", "movies"), ("Series", "tvshows"))}
+# the country of each language, for Jellyfin's metadata (its age ratings among them) and its own language
+LOCAL_COUNTRY = {"de": "DE", "en": "US", "fr": "FR", "es": "ES", "nl": "NL"}
 
 
 def local_call(path, method="GET", body=None, token=None, timeout=10):
@@ -111,8 +113,8 @@ def local_setup(body):
             print(f"Local Jellyfin not set up: {LOCAL_MEDIA / name} not made: {e}", flush=True)
             raise ValueError("local_folders") from None
     try:
-        languages = {"UICulture": "de-DE" if lang == "de" else "en-US",
-                     "MetadataCountryCode": "DE" if lang == "de" else "US", "PreferredMetadataLanguage": lang}
+        country = LOCAL_COUNTRY.get(lang, "US")
+        languages = {"UICulture": f"{lang}-{country}", "MetadataCountryCode": country, "PreferredMetadataLanguage": lang}
         # deploy/server.sh's first user, if it got as far as the wizard's end (else the wizard is done here)
         done = (local_call("/System/Info/Public") or {}).get("StartupWizardCompleted") is True
         admin = local_admin() if done else None
@@ -141,7 +143,7 @@ def local_setup(body):
             # descriptions in Matinee's language
             local_call(f"/Library/VirtualFolders?{q}", "POST", {"LibraryOptions": {
                 "EnableRealtimeMonitor": True, "PreferredMetadataLanguage": lang,
-                "MetadataCountryCode": "DE" if lang == "de" else "US"}}, token)
+                "MetadataCountryCode": country}}, token)
         # one scan of them all: Jellyfin starts watching a library's folders only after one (not on making it), and
         # only those not empty (LOCAL_KEEP)
         local_call("/Library/Refresh", "POST", {}, token)

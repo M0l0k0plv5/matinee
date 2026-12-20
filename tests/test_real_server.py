@@ -76,10 +76,12 @@ class RealServerTest(unittest.TestCase):
         lib = self.lib("movies")
         movie = self.get(f"/Items?userId={self.user}&parentId={lib}&Recursive=true&IncludeItemTypes=Movie&Limit=1")["Items"][0]
         conn = http.client.HTTPConnection("127.0.0.1", self.b.port, timeout=20)
-        conn.request("GET", f"/jf/Items/{movie['Id']}/Images/Primary?maxWidth=200")
+        conn.request("GET", f"/jf/Items/{movie['Id']}/Images/Primary?maxWidth=200", headers={"Cookie": self.b.cookie})
         r = conn.getresponse()
         self.assertEqual(r.status, 200)
         self.assertTrue(r.getheader("Content-Type").startswith("image/"))
+        self.assertTrue(r.read(), "the picture itself")
+        conn.close()
 
     def test_stream_with_apikey_and_range(self):
         conf = json.loads((self.b.conf / "config.json").read_text())
@@ -94,10 +96,13 @@ class RealServerTest(unittest.TestCase):
     def test_live_connection_stays_up(self):
         events = []
         conn = http.client.HTTPConnection("127.0.0.1", self.b.port, timeout=40)
-        conn.request("GET", "/events")
+        conn.request("GET", "/events", headers={"Cookie": self.b.cookie})
         resp = conn.getresponse()
-        threading.Thread(target=lambda: [events.append(l) for l in resp], daemon=True).start()
+        self.assertEqual(resp.status, 200, "the UI's live connection let in")
+        reader = threading.Thread(target=lambda: [events.append(l) for l in resp], daemon=True)
+        reader.start()
         time.sleep(35)  # longer than half of Jellyfin's keep-alive
+        self.assertTrue(reader.is_alive(), "the UI's live connection still open")
         self.assertNotIn("connection to Jellyfin lost", self.b.logtext(), "WebSocket to Jellyfin dropped")
         conn.close()
 

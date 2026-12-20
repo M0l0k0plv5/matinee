@@ -352,6 +352,15 @@ class BooksOnThisDeviceTest(unittest.TestCase):
                  msg=f"told to Audiobookshelf once it answers: {self.abs.patches}")
         self.assertNotIn(ABS_KEY, self.b.logtext())
 
+    def test_a_book_begun_onto_the_disk_and_no_longer_wanted_goes(self):
+        self.b.request("/settings", {"bookstore": "device"})
+        wait_for(lambda: "bk10" in self.kept(), msg="kept")
+        half = self.root / "books" / "bk99"  # its first part fetched, then no room for the rest, then finished elsewhere
+        half.mkdir()
+        (half / "001.ogg").write_bytes(b"part")
+        wait_for(lambda: not half.exists(), msg="its parts removed at the next look")
+        self.assertTrue((self.root / "books" / "bk10").is_dir(), "the book kept stays")
+
     def test_back_on_the_server(self):
         self.b.request("/settings", {"bookstore": "device"})
         wait_for(lambda: "bk10" in self.kept(), msg="kept")

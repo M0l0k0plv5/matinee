@@ -51,12 +51,14 @@ def weather():
     place = place_name()
     if not place or setting("saverweather") == "off":
         return None
+    chosen = conf.get("weather")
+    # by where it is too: another of the towns of that name (there are many a Neustadt) is another weather
+    key = [place, chosen["lat"], chosen["lon"]] if valid_place(chosen) else place
     hit = weather_cache.get("now")
-    if hit and hit[1].get("q") == place and time.time() - hit[0] < WEATHER_SECONDS:
+    if hit and hit[1].get("q") == key and time.time() - hit[0] < WEATHER_SECONDS:
         return hit[1]["w"]
     try:
         where = weather_cache.get("place")
-        chosen = conf.get("weather")
         if valid_place(chosen):  # chosen in the settings: where it is is known
             where = (float(chosen["lat"]), float(chosen["lon"]), chosen["name"], place)
         elif not where or where[3] != place:
@@ -77,8 +79,8 @@ def weather():
              "lo": round(float(day["temperature_2m_min"][0]))}
     except (OSError, CUT_SHORT, ValueError, KeyError, IndexError, TypeError) as e:
         log_net(f"Weather not available: {e}", e)
-        return hit[1]["w"] if hit and hit[1].get("q") == place else None  # the last one known, rather than none
-    weather_cache["now"] = (time.time(), {"q": place, "w": w})
+        return hit[1]["w"] if hit and hit[1].get("q") == key else None  # the last one known, rather than none
+    weather_cache["now"] = (time.time(), {"q": key, "w": w})
     return w
 
 

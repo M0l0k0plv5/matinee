@@ -74,10 +74,10 @@ holds when each of them last changed here.
 Moving the account to another device (Settings → Account) takes `config.json` (but for the device's own keys: `effects`,
 `textsize`, `size`, `quality`, `framerate`, `display`, `thin_client`, `sleepend`, `autooff`, `autoupdate`, `updatecheck`,
 `audiosync`, `simple`, `volume`, `device_name`, `hdmi_inputs`, `welcomed`, `maxage`, `phoneremote`, `podstore`,
-`bookstore`), and `tv.json`, `hidden.json`, `tracks.json`, `early.json` (films stopped early) and the sign-ins to
+`bookstore`, `quiet`, `alert_url`), and `tv.json`, `hidden.json`, `tracks.json`, `early.json` (films stopped early) and the sign-ins to
 Navidrome, Audiobookshelf and Podfetch. Jellyfin gets a token of its own for the device. Signing out removes all of
-that and keeps the device's own keys and `language`, but not `welcomed`: the first start's steps come again, for the
-next person.
+that and keeps the device's own keys and `language`, but not `welcomed` and `alert_url`: the first start's steps come
+again, for the next person, and nobody is told any more how the device is doing.
 
 It goes over Tailscale: only the device waiting for the account listens, on its Tailscale address and port 8766
 (`KINO_TRANSFER_PORT`), while it shows the code (10 minutes; five wrong codes end it). The sending device only

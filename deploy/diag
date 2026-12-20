@@ -18,6 +18,7 @@ if [ -n "${KINO_DIAG_DIR:-}" ]; then
 else
   WORK="$(mktemp -d /tmp/kino-diag.XXXXXX)" || exit 1
   trap 'rm -rf "$WORK"' EXIT
+  trap 'exit 130' INT TERM  # dash runs the EXIT trap on exit only, not when a signal ends it
   BASE=/tmp
   OUT="$WORK/$NAME"
   mkdir "$OUT" || exit 1
@@ -99,6 +100,8 @@ def blank(v):
         return {k: ("(blanked)" if SECRET.search(k) else blank(x)) for k, x in v.items()}
     if isinstance(v, list):
         return [blank(x) for x in v]
+    if isinstance(v, str):  # an address with a user and password in it: http://user:password@host
+        return re.sub(r"(?<=://)[^/@\s]*@", "(blanked)@", v)
     return v
 
 try:
@@ -107,7 +110,7 @@ except (OSError, ValueError) as e:
     print(f"config.json: {e}")
 print()
 for name in sorted(os.listdir(conf)) if os.path.isdir(conf) else []:
-    print(f"{os.path.getsize(os.path.join(conf, name)):>10}  {name}")
+    print(f"{os.lstat(os.path.join(conf, name)).st_size:>10}  {name}")  # lstat: a link to nothing too
 PY
 
 ARCHIVE="$BASE/$NAME.tar.gz"

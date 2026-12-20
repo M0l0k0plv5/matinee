@@ -96,15 +96,20 @@ def send(url, text):
 class Alerts:
     def __init__(self):
         self.seen = {}  # problem → looks in a row it was there
+        self.kept = None  # what ALERTS_FILE holds, also when it could not be written (the disk full: not said again)
+
+    def keep(self, kept):
+        self.kept = kept
+        write_private(ALERTS_FILE, json.dumps(kept))
 
     def look(self, url):
         here = hashlib.sha256(url.encode()).hexdigest()[:16]
-        kept = read_json(ALERTS_FILE)
+        kept = self.kept if self.kept is not None else read_json(ALERTS_FILE)
         if not isinstance(kept, dict) or kept.get("for") != here:  # a new address: says that it works
             if not send(url, t("alert_hello")):
                 return
             kept = {"for": here, "told": []}
-            write_private(ALERTS_FILE, json.dumps(kept))
+            self.keep(kept)
         told = {p for p in kept.get("told") or [] if isinstance(p, str)}
         now = problems()
         self.seen = {p: self.seen.get(p, 0) + 1 for p in now}
@@ -113,7 +118,7 @@ class Alerts:
         if not new and not over:
             return
         if send(url, "\n".join([words(p) for p in sorted(new)] + [words(p, over=True) for p in sorted(over)])):
-            write_private(ALERTS_FILE, json.dumps({"for": here, "told": sorted((told | new) - over)}))
+            self.keep({"for": here, "told": sorted((told | new) - over)})
 
     def loop(self):
         while True:

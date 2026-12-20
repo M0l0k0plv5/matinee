@@ -255,8 +255,15 @@ Einstellungen, was du geschaut hast), bleibt auf dem Gerät und auf deinen eigen
 - die **Suche nach Updates** (bei GitHub), nachts und ab und zu im Hauptmenü. Mit **Nach Updates suchen: Nur auf
   Wunsch** nur, wenn du selbst nachsiehst.
 - das **Wetter** für den Bildschirmschoner, nur wenn du einen Ort gewählt hast: dessen Lage geht an Open-Meteo.
+- **Podcasts → Entdecken** zeigt die Podcast-Charts von Apple: Sie kommen von Apple (in den USA). Die Bilder der
+  Podcasts kommen teils von deren eigenen Servern, und mit **Folgen speichern: Auf diesem Gerät** holt Matinee eine Folge,
+  die Podfetch nicht hat, direkt vom Server des Podcasts.
+- **Internetradio**, nur die Sender, die du in Navidrome eingetragen hast, von deren eigenen Servern.
+- die **Bibliotheksprüfung**: Die vorgeschlagenen Poster kommen direkt von The Movie Database.
 - ein **Bericht an den Support**, nur wenn du ihn selbst sendest.
-- die Uhrzeit, wie bei jedem Computer.
+- die Uhrzeit, wie bei jedem Computer. Antwortet ein Server nicht, schlägt Matinee die Adresse von example.com nach, um
+  „kein Netz“ von „Server weg“ zu unterscheiden; dorthin wird nichts gesendet.
+- **Nachrichten aufs Handy**, nur wenn jemand dafür in `config.json` eine Adresse (`alert_url`) eingetragen hat.
 - Läuft Jellyfin auf dem Gerät, holt es Bilder und Beschreibungen zu deinen Filmen aus dem Internet.
 
 Alles im Einzelnen steht unter **Einstellungen → System → Lizenzen und Datenschutz**.

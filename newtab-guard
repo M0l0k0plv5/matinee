@@ -39,7 +39,8 @@ class DevTools:
     """Chromium's DevTools over its WebSocket: just enough of the protocol for text messages."""
 
     def __init__(self, base):
-        with urllib.request.urlopen(f"{base}/json/version", timeout=3) as r:
+        # never through a proxy (one set for the Mac, or in the environment): DevTools is on this computer
+        with urllib.request.build_opener(urllib.request.ProxyHandler({})).open(f"{base}/json/version", timeout=3) as r:
             url = json.load(r)["webSocketDebuggerUrl"]
         if not isinstance(url, str) or not url.startswith("ws://"):
             raise OSError(f"unexpected DevTools URL: {url}")

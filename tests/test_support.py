@@ -1,5 +1,6 @@
 """A report to support (backend/support.py) sent to deploy/support-inbox, and what the inbox takes."""
 import http.client
+import json
 import stat
 import subprocess
 import sys
@@ -11,7 +12,7 @@ import urllib.request
 from pathlib import Path
 
 from helpers import ROOT, Backend, free_port, temp_dir
-from mockjf import MockJellyfin
+from mockjf import PASSWORD, TOKEN, MockJellyfin
 
 
 class Inbox:
@@ -52,7 +53,9 @@ class SupportTest(unittest.TestCase):
         self.addCleanup(self.mock.stop)
 
     def test_a_report_sent_and_filed_under_its_code(self):
-        b = Backend(self.mock.url, env={"KINO_SUPPORT_URL": self.inbox.url}).start()
+        topic = "kino-topic-7f3a9c"  # whoever knows the address reads the messages: a secret like a password
+        b = Backend(self.mock.url, env={"KINO_SUPPORT_URL": self.inbox.url},
+                    conf={"alert_url": f"https://alerts.invalid/{topic}"}).start()
         try:
             self.assertTrue(b.request("/settings")[1]["support"], "the settings offer it")
             code, r = b.request("/support/send", {})
@@ -65,11 +68,19 @@ class SupportTest(unittest.TestCase):
             with tarfile.open(files[0]) as tar:
                 names = {Path(n).name for n in tar.getnames()}
                 self.assertTrue({"summary.txt", "config.txt"} <= names, names)
-                conf = tar.extractfile(next(m for m in tar.getmembers() if Path(m.name).name == "config.txt")).read().decode()
+                texts = {Path(m.name).name: tar.extractfile(m).read().decode(errors="replace") for m in tar.getmembers() if m.isfile()}
+            conf = texts["config.txt"]
             self.assertIn(self.mock.url, conf, "the settings, to see how it is set up")
-            for f in Path(b.conf).iterdir():  # what could sign someone in stays home
-                if "token" in f.name:
-                    self.assertNotIn(f.read_text().strip(), conf)
+            # what could sign someone in or read along stays home: Jellyfin's token (state.json), the password it
+            # signed in with, the address of the messages to the phone (config.json)
+            token = json.loads((Path(b.conf) / "state.json").read_text())["token"]
+            self.assertEqual(token, TOKEN, "signed in, with a token to keep out")
+            self.assertIn(topic, (Path(b.conf) / "config.json").read_text(), "an address in config.json to keep out")
+            self.assertIn('"alert_url": "(blanked)"', conf)
+            for name, text in texts.items():
+                self.assertNotIn(token, text, name)
+                self.assertNotIn(PASSWORD, text, name)
+                self.assertNotIn(topic, text, name)
         finally:
             b.stop()
 

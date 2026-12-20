@@ -459,6 +459,14 @@ class Player(Tracks):
                 except Exception as e:
                     print(f"Next episode not found: {e}", file=sys.stderr)
 
+            if ended and not skip and sleep_timer.at_end:  # before "Still watching?": nothing plays on to ask about
+                try:
+                    mpv.command("quit")
+                except OSError:
+                    pass
+                slept = True
+                break
+
             ask = setting("ask")
             if ended and not skip and p["next"] and ask != "off" and auto + 1 >= int(ask):
                 # nobody has touched the remote for a few episodes, maybe everyone fell asleep:
@@ -474,14 +482,6 @@ class Player(Tracks):
                 except OSError:
                     break
                 continue
-
-            if ended and not skip and sleep_timer.at_end:
-                try:
-                    mpv.command("quit")
-                except OSError:
-                    pass
-                slept = True
-                break
 
             if ended or skip:
                 nxt = p["next"]
@@ -505,6 +505,7 @@ class Player(Tracks):
                 self.jf_session, self.jf_item = session, p["item"]
                 self.started(mpv, p, session)
                 offer, asked = None, None
+                skipped.clear()  # the next episode's intro, mostly at the same second as this one's: skipped too
                 auto = auto + 1 if countdown else 0
                 report("/Sessions/Playing", session)
                 last_report = time.monotonic()
@@ -595,6 +596,7 @@ class Player(Tracks):
                 if "kino-zap-next" in messages or "kino-zap-prev" in messages:
                     live = self.zap(mpv, p, live, 1 if "kino-zap-next" in messages else -1, guide)
                     played, failed, own_failed = False, False, 0  # another channel: its own count
+                    watched.update(pos=None, duration=None)  # and its own place (a film of one's own channel had a length)
                 if sleep_timer.due() or (sleep_timer.at_end and mpv.props.get("eof-reached")):
                     if sleep_timer.due():
                         kept_volume = sleep_timer.fade(mpv)

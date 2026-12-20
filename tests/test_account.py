@@ -112,6 +112,14 @@ class AccountTest(unittest.TestCase):
         self.assertIn(device, self.mock.logouts, "its session on Jellyfin ended")
         self.assertIsNotNone(self.files(self.src, "hidden.json"), "the Mac keeps everything")
 
+    def test_nothing_writes_the_token_back_after_signing_out(self):
+        """Until Matinee starts again, what writes state.json (here the part used last) writes no token back."""
+        self.assertEqual(self.src.request("/signout", {})[0], 200)
+        self.assertEqual(self.src.request("/section", {"id": "music"})[0], 200)
+        self.assertNotIn("token", self.files(self.src, "state.json"))
+        self.restarted(self.src, "Signed out: starting Matinee again")
+        self.assertNotIn("token", self.files(self.src, "state.json"))
+
     def test_a_bad_account_leaves_this_one_syncing(self):
         mine = Backend(self.mock.url, env={"KINO_SYNC_EVERY": "0.5", "KINO_SYNC_DEBOUNCE": "0.1"})
         mine.env.update(KINO_TAILSCALE=fake_tailscale(mine), KINO_TRANSFER_PORT=str(free_port()))
@@ -155,6 +163,26 @@ class AccountTest(unittest.TestCase):
         finally:
             mine.stop()
 
+    def test_a_server_here_that_does_not_answer_does_not_hold_up_the_account(self):
+        """The session here ends without being waited for: the sending device, which waits 20 s, would otherwise end
+        the new one it gave along."""
+        old = MockJellyfin().start()
+        old.logout_delay = 6
+        mine = Backend(old.url)
+        mine.env.update(KINO_TAILSCALE=fake_tailscale(mine), KINO_TRANSFER_PORT=str(free_port()))
+        mine.start()
+        try:
+            wait = mine.request("/transfer/wait", {})[1]
+            req = urllib.request.Request(f"http://127.0.0.1:{mine.env['KINO_TRANSFER_PORT']}/transfer/give", method="POST",
+                                         data=json.dumps({"code": wait["code"], "account": {"config": {}, "files": {}}}).encode())
+            start = time.monotonic()
+            with urllib.request.urlopen(req, timeout=10) as r:
+                self.assertEqual(r.status, 200)
+            self.assertLess(time.monotonic() - start, 3, "answered at once, not after the server here")
+        finally:
+            mine.stop()
+            old.stop()
+
     def test_a_length_that_is_no_size_is_refused(self):
         """Content-Length negative (read to the end, without a limit) or no number: refused at once."""
         mine = Backend(self.mock.url)
@@ -162,7 +190,7 @@ class AccountTest(unittest.TestCase):
         mine.start()
         try:
             mine.request("/transfer/wait", {})
-            for length in ("-1", "abc"):
+            for length in ("-1", "abc", "²"):  # "²": a digit to isdigit, none to int
                 conn = http.client.HTTPConnection("127.0.0.1", int(mine.env["KINO_TRANSFER_PORT"]), timeout=5)
                 conn.putrequest("POST", "/transfer/give")
                 conn.putheader("Content-Length", length)

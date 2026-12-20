@@ -1,9 +1,11 @@
 """Backend: login, proxying, watched state, live events, retry queue, language."""
+import ast
 import http.client
 import json
 import os
 import shutil
 import signal
+import socket
 import stat
 import struct
 import subprocess
@@ -67,8 +69,9 @@ class BackendTest(unittest.TestCase):
             self.assertEqual(self.backend.request(bad)[0], 400, bad)
         self.assertEqual(self.backend.request("/subtitles/get", {"id": "m1", "subtitle": "os-ger-1"})[0], 200)
         self.assertEqual(self.mock.subs_downloaded, [("m1", "os-ger-1")], "Jellyfin downloads it")
-        self.assertEqual(self.backend.request("/subtitles/get", {"id": "m1", "subtitle": "os-ger-2/../x"})[0], 400,
-                         "nothing that leaves the path")
+        for bad in ("os-ger-2/../x", "..", "."):
+            self.assertEqual(self.backend.request("/subtitles/get", {"id": "m1", "subtitle": bad})[0], 400,
+                             f"nothing that leaves the path: {bad}")
 
     # ---------- Status (Settings → System) ----------
 
@@ -318,6 +321,20 @@ class StartupTest(unittest.TestCase):
             self.assertFalse((b.conf / "config.json").exists(), "nothing kept when the sign-in fails")
             self.assertEqual(b.request("/jellyfin/setup", {**setup, "server": "http://127.0.0.1:9", "password": PASSWORD}),
                              (400, {"error": "service_unreachable"}))
+            # a port where something else answers, no HTTP (http.client's BadStatusLine, no OSError)
+            other = socket.socket()
+            other.bind(("127.0.0.1", 0))
+            other.listen()
+
+            def say_ssh():
+                conn = other.accept()[0]
+                conn.recv(65536)
+                conn.sendall(b"SSH-2.0-OpenSSH_9.9\r\n")
+                conn.close()
+            threading.Thread(target=say_ssh, daemon=True).start()
+            self.assertEqual(b.request("/jellyfin/setup", {**setup, "server": f"http://127.0.0.1:{other.getsockname()[1]}",
+                                                           "password": PASSWORD}), (400, {"error": "service_unreachable"}))
+            other.close()
             self.assertEqual(b.request("/jellyfin/setup", {**setup, "password": PASSWORD})[0], 200)
             self.assertEqual(b.request("/session")[1]["userId"], "u1", "signed in at once")
             conf = json.loads((b.conf / "config.json").read_text())
@@ -512,6 +529,7 @@ class StartupTest(unittest.TestCase):
                         break
             self.assertEqual(b.request("/settings", {"subsize": "l"}), (507, {"error": "disk_full"}))
             self.assertEqual((conf / "config.json").read_text(), before)
+            self.assertEqual(b.request("/settings")[1]["subsize"], "m", "nor in use: as it was, as the page says")
             self.assertEqual(b.request("/session")[0], 200, "running on")
         finally:
             b.stop()
@@ -966,6 +984,32 @@ class DisplaySettingTest(unittest.TestCase):
             self.assertEqual((repo / "a").read_text(), "4")
         finally:
             b.stop()
+
+    @unittest.skipUnless(shutil.which("git"), "needs git")
+    def test_software_update_while_on_probation(self):
+        """Another update while the version before is still on probation: the newest is on probation in its place,
+        with the last good one to go back to, also when the page says it is there just before the restart."""
+        run, repo, other = self.git_repos()
+        head = lambda: run("rev-parse", "HEAD", cwd=repo).stdout.strip()
+        env = {**self.env, "KINO_SESSION": "1", "KINO_ALIVE_FIRST": "600", "KINO_REPO": str(repo)}
+        first = head()
+        for n in ("2", "3"):
+            (other / "a").write_text(n)
+            run("commit", "-qam", f"version {n}", cwd=other); run("push", "-q", "origin", "main", cwd=other)
+            b = Backend(self.mock.url, env=env).start()
+            try:
+                if n == "3":
+                    wait_for(lambda: "on probation" in b.logtext(), msg="the version before on probation")
+                    b.request("/alive", {})  # its page's first word
+                self.assertEqual(b.request("/update/install", {})[0], 200)
+                b.request("/alive", {})  # and the second, in the moment before it starts again
+                wait_for(lambda: b.proc.poll() is not None, msg="Matinee ends, for systemd to start it again")
+            finally:
+                b.stop()
+        probation = repo / ".git" / "kino-update"
+        self.assertEqual((repo / "a").read_text(), "3")
+        self.assertEqual([(probation / n).read_text().strip() if (probation / n).exists() else None for n in ("from", "to")],
+                         [first, head()], "the newest on probation, the last good one to go back to")
 
     @unittest.skipUnless(shutil.which("git"), "needs git")
     def test_software_update_on_a_mac(self):
@@ -1672,11 +1716,61 @@ sys.path.insert(0, sys.argv[1])
 from backend import handoff, tv
 
 tv.own_channels = lambda: [{"id": "own-g-action", "name": "Action"}]
-asks = [{"kind": "yt", "id": "abcdefghijk", "title": "T"},
+# a kind of video, a programme and a live channel from elsewhere, one's own channel gone, one's own channel there
+asks = [{"kind": "web", "id": "abcdefghijk", "title": "T"},
         {"kind": "tv", "item": {"id": "x", "title": "T", "channel": "C", "url": "https://a.example/v.mp4"}},
-        {"kind": "tv", "live": "daserste"}, {"kind": "tv", "live": "own-g-drama"}, {"kind": "tv", "live": "own-g-action"}]
+        {"kind": "tv", "live": "news"}, {"kind": "tv", "live": "own-g-drama"}, {"kind": "tv", "live": "own-g-action"}]
 print(json.dumps([handoff.handoff_plan(x) is not None for x in asks]))
 """
+
+
+# Jellyfin's WebSocket at an IPv6 address: its Host header with the address in brackets, as in the URL (without them
+# the port runs into the address, and the server refuses it)
+WEBSOCKET_PROBE = r"""
+import json, socket, sys, threading
+sys.dont_write_bytecode = True
+sys.path.insert(0, sys.argv[1])
+from backend.live_events import WebSocket
+
+server = socket.socket(socket.AF_INET6)
+server.bind(("::1", 0))
+server.listen(1)
+asked = {}
+
+def answer():
+    conn, _ = server.accept()
+    head = b""
+    while b"\r\n\r\n" not in head:
+        head += conn.recv(4096)
+    asked["host"] = next(line.split(": ", 1)[1] for line in head.decode().split("\r\n") if line.lower().startswith("host:"))
+    conn.sendall(b"HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\n\r\n")
+    conn.close()
+threading.Thread(target=answer, daemon=True).start()
+port = server.getsockname()[1]
+WebSocket(f"ws://[::1]:{port}/socket?deviceId=x").close()
+print(json.dumps({"host": asked["host"], "port": port}))
+"""
+
+
+def ipv6_there():
+    try:
+        with socket.socket(socket.AF_INET6) as s:
+            s.bind(("::1", 0))
+        return True
+    except OSError:
+        return False
+
+
+class WebSocketTest(unittest.TestCase):
+    @unittest.skipUnless(ipv6_there(), "needs IPv6")
+    def test_ipv6_host_in_brackets(self):
+        server_dir = os.path.dirname(os.environ.get("KINO_SERVER", str(ROOT / "server.py")))
+        with tempfile.TemporaryDirectory() as home:
+            r = subprocess.run([sys.executable, "-c", WEBSOCKET_PROBE, server_dir], capture_output=True, text=True, timeout=30,
+                               env={**os.environ, "XDG_CONFIG_HOME": home, "XDG_RUNTIME_DIR": home, "XDG_CACHE_HOME": home})
+        self.assertEqual(r.returncode, 0, r.stderr)
+        out = json.loads(r.stdout.splitlines()[-1])
+        self.assertEqual(out["host"], f"[::1]:{out['port']}")
 
 
 class HandoffTest(unittest.TestCase):
@@ -2040,6 +2134,14 @@ class SettingsTest(unittest.TestCase):
         self.assertEqual(s["serverVersion"], "12.2.0")
         self.assertTrue(s["version"])
 
+    def test_every_setting_comes_back(self):
+        # each choice the settings page offers (preferences.SETTINGS) shows its value; without it the page shows "–"
+        tree = ast.parse((ROOT / "backend" / "preferences.py").read_text())
+        keys = next(n.value.keys for n in tree.body if isinstance(n, ast.Assign) and getattr(n.targets[0], "id", None) == "SETTINGS")
+        s = self.backend.request("/settings")[1]
+        missing = {k.value for k in keys} - set(s) - {"phoneremote"}  # that one as "phoneRemote", with its address
+        self.assertEqual(missing, set())
+
     def test_settings_do_not_wait_for_a_server_that_does_not_answer(self):
         self.assertEqual(self.backend.request("/settings")[1]["serverVersion"], "12.2.0")
         self.mock.info_delay = 4
@@ -2266,10 +2368,48 @@ class ServiceSetupTest(unittest.TestCase):
         self.assertEqual(self.b.request("/service", {"service": "audiobookshelf", "server": self.abs.url, "key": "wrong"})[0], 400)
         self.assertEqual(self.b.request("/abs/session")[1], {"configured": True, "ready": True})
 
+    def test_another_server_under_way_leaves_this_one_working(self):
+        """Another Audiobookshelf tried from the settings takes a moment: meanwhile Matinee goes on with the one it has,
+        and the key kept for that one never goes to the other server."""
+        import http.server
+        from mockabs import ABS_KEY
+        asked = []
+
+        class Slow(http.server.BaseHTTPRequestHandler):
+            def log_message(self, *_):
+                pass
+
+            def do_GET(self):
+                asked.append((self.path, self.headers.get("Authorization")))
+                time.sleep(1.5)
+                self.send_response(401)
+                self.send_header("Content-Length", "0")
+                self.end_headers()
+        slow = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Slow)
+        threading.Thread(target=slow.serve_forever, daemon=True).start()
+        try:
+            abs_ = {"service": "audiobookshelf", "server": self.abs.url, "key": ABS_KEY}
+            self.assertEqual(self.b.request("/service", abs_)[0], 200)
+            out = {}
+            setup = threading.Thread(target=lambda: out.update(r=self.b.request("/service", {
+                **abs_, "server": f"http://127.0.0.1:{slow.server_port}", "key": "another-key"})))
+            setup.start()
+            time.sleep(0.5)
+            self.assertEqual(self.b.request("/abs/session")[1], {"configured": True, "ready": True}, "still the first one")
+            setup.join(10)
+            self.assertEqual(out["r"], (400, {"error": "service_rejected"}))
+            self.assertEqual(asked, [("/api/libraries", "Bearer another-key")], "nothing else went to the other server")
+            self.assertEqual(self.conf()["audiobookshelf"], {"server": self.abs.url})
+        finally:
+            slow.shutdown()
+            slow.server_close()
+
     def test_what_is_refused(self):
         for body, error in [({"service": "jellyfin", "server": "x", "password": "y"}, "service_unknown"),
                             ({"service": "navidrome", "server": "ftp://x", "username": "u", "password": "p"}, "service_bad_server"),
                             ({"service": "navidrome", "server": "https://u:p@x", "username": "u", "password": "p"}, "service_bad_server"),
+                            ({"service": "navidrome", "server": "https://:p@x", "username": "u", "password": "p"}, "service_bad_server"),
+                            ({"service": "navidrome", "server": "http://[::1", "username": "u", "password": "p"}, "service_bad_server"),
                             ({"service": "navidrome", "server": self.nd.url, "password": "p"}, "service_missing_user"),
                             ({"service": "audiobookshelf", "server": self.abs.url}, "service_missing_secret")]:
             self.assertEqual(self.b.request("/service", body), (400, {"error": error}), body)

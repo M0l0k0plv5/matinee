@@ -76,13 +76,15 @@ class Previews:
 
     def make(self, tile, height):
         i = self.info
+        part = None
         try:
             jpg = jf(self.path.format(tile=tile), raw=True).body
             w, h = jpeg_size(jpg)  # the last tile may hold fewer rows
             if i.get("Width", 0) <= 0 or i.get("Height", 0) <= 0 or w < i["Width"] or h < i["Height"]:
                 raise ValueError("bad trickplay size")
-            part = self.dir / f"part-{tile}-{height}"
-            part.mkdir()
+            # a folder of this thread's own: the same tile asked for again while it is made (dropped and back) is
+            # made a second time alongside, not out of the first one's folder
+            part = Path(tempfile.mkdtemp(prefix=f"part-{tile}-{height}-", dir=self.dir))
             subprocess.run(["ffmpeg", "-loglevel", "error", "-f", "jpeg_pipe", "-i", "pipe:0", "-vf",
                             f"untile={w // i['Width']}x{max(1, h // i['Height'])},"
                             f"scale={int(height * i['Width'] / i['Height'] + 0.5)}:{height}",
@@ -98,7 +100,8 @@ class Previews:
                 self.drop(tile, height)
         except (OSError, ValueError, subprocess.SubprocessError, urllib.error.URLError, CUT_SHORT) as e:
             print(f"Trickplay pictures {tile} not made: {e}", file=sys.stderr)
-            shutil.rmtree(self.dir / f"part-{tile}-{height}", ignore_errors=True)
+            if part:
+                shutil.rmtree(part, ignore_errors=True)
             with self.lock:  # asked for again the next time the mark is there
                 if (tile, height) in self.asked:
                     self.asked.remove((tile, height))

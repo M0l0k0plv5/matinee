@@ -76,7 +76,7 @@ BODY_MAX = 2_000_000  # a request body bigger than this is refused unread
 # Jellyfin for the UI, with Matinee's token: only the reading calls the UI makes (the lists, a title, its seasons and
 # episodes, its pictures and trailers). Nothing else of the server (its users, logs, keys) goes through, whatever asks.
 JF_PATHS = re.compile(r"/(Items(/Latest|/[\w-]+(/(Images/\w+(/\d+)?|LocalTrailers))?)?|Shows/(NextUp|[\w-]+/(Seasons|Episodes))"
-                      r"|UserViews|UserItems/Resume|Genres)")
+                      r"|UserViews|UserItems/Resume|Genres)", re.ASCII)  # \w: no letter http.client cannot send
 
 class Handler(BaseHTTPRequestHandler):
     def log_message(self, *args):
@@ -323,7 +323,7 @@ class Handler(BaseHTTPRequestHandler):
             return self.send(415, b"{}")
         # only digits (read(-1) would wait for the connection's end) and no more than any page ever sends
         length = self.headers.get("Content-Length") or "0"
-        if not length.isdigit() or int(length) > BODY_MAX:
+        if not (length.isascii() and length.isdigit()) or int(length) > BODY_MAX:  # isdigit alone: also "²"
             return self.send(413, b"{}")
         try:
             body = json.loads(self.rfile.read(int(length)) or b"{}")

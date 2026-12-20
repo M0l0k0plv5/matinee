@@ -4,10 +4,11 @@ import hmac
 import os
 import re
 import secrets
+import threading
 import time
 
 from . import core, playback
-from .core import conf, CONF_FILE, detect_lang
+from .core import conf, CONF_FILE, detect_lang, file_lock
 from .age_limit import AGE_LIMITS, forget_series_ages
 from .jellyfin_api import conf_changing
 from .sound import AUDIO_SYNC, SYNC_DEVICE
@@ -64,7 +65,7 @@ def quiet_sound():
 
 
 # choices that are no more, as what took their place: effects "plain" and "black" are "light" (Reduced), starting
-# with public TV is starting with the menu
+# with the old TV start is starting with the menu
 SETTING_WAS = {"effects": {"plain": "light", "black": "light"}, "startwith": {"tv": "menu"}}
 
 
@@ -103,21 +104,23 @@ def save_settings(changes):
             continue  # for one sound output
         if key not in SETTINGS or str(value) not in SETTINGS[key]:
             raise ValueError(f"invalid setting {key}")
-    with conf_changing() as c:
-        for key, value in changes.items():
-            if key == "weather":  # a place chosen in the settings: its name and where it is
-                c[key] = conf[key] = {"name": value["name"], "lat": float(value["lat"]), "lon": float(value["lon"])} if value else ""
-                continue
-            if key == "tvoff":
-                c[key] = conf[key] = sorted(set(map(str, value)))
-                continue
-            if key == "audiosync":
-                delays = {**c.get(key, {}), value["device"]: int(value["ms"])}
-                c[key] = conf[key] = {d: ms for d, ms in delays.items() if ms}
-                continue
-            value = str(value)
-            c[key] = int(value) if value.isdigit() else value
-            conf[key] = c[key]
+    new = {}
+    with file_lock(CONF_FILE):  # in use once kept (a disk full, 507, leaves them as they were), before the sync comes between
+        with conf_changing() as c:
+            for key, value in changes.items():
+                if key == "weather":  # a place chosen in the settings: its name and where it is
+                    c[key] = new[key] = {"name": value["name"], "lat": float(value["lat"]), "lon": float(value["lon"])} if value else ""
+                    continue
+                if key == "tvoff":
+                    c[key] = new[key] = sorted(set(map(str, value)))
+                    continue
+                if key == "audiosync":
+                    delays = {**c.get(key, {}), value["device"]: int(value["ms"])}
+                    c[key] = new[key] = {d: ms for d, ms in delays.items() if ms}
+                    continue
+                value = str(value)
+                c[key] = new[key] = int(value) if value.isdigit() else value
+        conf.update(new)
     core.LANG = detect_lang()
     playback.QUALITY = str(conf.get("quality", "auto"))
     if "maxage" in changes:
@@ -167,6 +170,7 @@ def take_synced_settings(c):
 # there. Turned on with a code of four digits, which turning them off asks for again; only its salted hash is kept,
 # as "simple" in config.json (a code forgotten: remove that). Of the device, not of the person: not moved with an account.
 SIMPLE_PIN = re.compile(r"\d{4}")
+pin_lock = threading.Lock()
 
 
 def simple_on():
@@ -182,23 +186,29 @@ def set_simple(body):
     on, pin = body.get("on") if isinstance(body, dict) else None, str(body.get("pin", "")) if isinstance(body, dict) else ""
     if not isinstance(on, bool) or not SIMPLE_PIN.fullmatch(pin):
         raise ValueError("invalid")
-    if on == simple_on():
-        raise ValueError("already")
     wrong = False
-    with conf_changing() as c:
-        if on:
-            salt = secrets.token_hex(8)
-            c["simple"] = conf["simple"] = {"salt": salt, "pin": pin_hash(pin, salt)}
-        else:
-            kept = conf["simple"]
-            if not hmac.compare_digest(pin_hash(pin, str(kept.get("salt", ""))), str(kept.get("pin", ""))):
-                wrong = True
+    try:
+        with conf_changing() as c:  # an exception in it leaves config.json as it was
+            if on == isinstance(c.get("simple"), dict):  # asked twice at once: the second finds it done
+                raise ValueError("already")
+            if on:
+                salt = secrets.token_hex(8)
+                c["simple"] = {"salt": salt, "pin": pin_hash(pin, salt)}
             else:
+                kept = c["simple"]
+                if not hmac.compare_digest(pin_hash(pin, str(kept.get("salt", ""))), str(kept.get("pin", ""))):
+                    wrong = True
+                    raise PermissionError("pin_wrong")
                 c.pop("simple", None)
-                conf.pop("simple", None)
-    if wrong:
-        time.sleep(1)  # not tried through quickly (outside the file lock)
-        raise PermissionError("pin_wrong")
+    except PermissionError:
+        if wrong:
+            with pin_lock:  # not tried through quickly, nor many at once (outside the file lock)
+                time.sleep(1)
+        raise
+    if on:  # in use once kept: a disk full (507) leaves it as it was
+        conf["simple"] = c["simple"]
+    else:
+        conf.pop("simple", None)
 
 
 # The parts after this one, loaded now that all of it is there: the next first, which loads the one after

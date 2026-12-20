@@ -83,9 +83,11 @@ def send_handoff(device_id, what):
         live_events.broadcast(f"handoffback:{name[:100]}")
         return
     end = time.monotonic() + 30
-    while not video_player.player.playing and time.monotonic() < end:
+    player = video_player.player
+    # its socket there too: it counts as playing from mpv's start on, before it can be told anything
+    while not (player.playing and player.sock and player.sock.exists()) and time.monotonic() < end:
         time.sleep(0.2)
-    video_player.player.say(t("handoff_back", name=name), 5)
+    player.say(t("handoff_back", name=name), 5)
 
 
 def answer_handoff(what):

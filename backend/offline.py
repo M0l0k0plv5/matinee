@@ -49,7 +49,7 @@ FILE_MAX = 4 * 1024 ** 3           # bytes: a larger file is no episode or part 
 ANSWER_MAX = 20 * 1024 ** 2        # bytes: a larger answer is not kept
 ANSWER_DAYS = 90                   # days an answer not given again is kept
 EVERY = float(os.environ.get("KINO_OFFLINE_EVERY", 30 * 60))  # seconds between two looks
-ITEM_ID = re.compile(r"[\w-]{1,100}")
+ITEM_ID = re.compile(r"[\w-]{1,100}", re.ASCII)
 # the kinds of file an episode or a book's part may be, by its address's (or name's) ending or the type its server says
 KINDS = {"mp3": "mp3", "m4a": "m4a", "m4b": "m4b", "aac": "aac", "ogg": "ogg", "oga": "ogg", "opus": "opus",
          "flac": "flac", "wav": "wav", "mp4": "mp4", "m4v": "mp4", "webm": "webm"}
@@ -263,12 +263,13 @@ def heard(kind, item_id, pos, duration, finished, sent, here=True):
 def heard_there(kind, item_id, pos, duration, finished):
     """Where the server says something kept here was heard to (on another device, say): kept here too, unless what
     was heard here has not reached the server yet."""
-    p = load()["pos"].get(f"{kind}:{item_id}")
-    if p and not p.get("sent"):
-        return
-    if p and (abs(p["pos"] - float(pos or 0)) < 1 and p.get("finished") == bool(finished)):
-        return  # as it is: index.json not written again
-    heard(kind, item_id, pos, duration, finished, True, here=False)
+    with lock:  # nor what is heard here at this moment (the player's heard)
+        p = load()["pos"].get(f"{kind}:{item_id}")
+        if p and not p.get("sent"):
+            return
+        if p and (abs(p["pos"] - float(pos or 0)) < 1 and p.get("finished") == bool(finished)):
+            return  # as it is: index.json not written again
+        heard(kind, item_id, pos, duration, finished, True, here=False)
 
 
 def heard_at(kind, item_id):
@@ -279,7 +280,10 @@ def send_unsent():
     """Where things were heard to without the server, told to it now (stops at the first it still does not hear)."""
     with lock:
         unsent = [(key, p) for key, p in load()["pos"].items() if not p.get("sent")]
+        gen = generation
     for key, p in unsent:
+        if generation != gen:  # forgotten meanwhile (another account, signed out): never sent to the next one
+            return
         if p.get("sent"):
             continue
         kind, item_id = key.split(":", 1)
@@ -320,7 +324,8 @@ def fetch_file(url, headers, own, dest_stem, still):
     req = urllib.request.Request(url, headers={"User-Agent": "Matinee", **headers})
     try:
         with opener.open(req, timeout=30) as r:
-            size = int(r.headers.get("Content-Length") or 0)
+            length = r.headers.get("Content-Length") or ""
+            size = int(length) if length.isascii() and length.isdigit() else 0  # none, or none that is a size: not known
             if size > FILE_MAX:
                 return None
             if shutil.disk_usage(OFFLINE_DIR).free - size < FREE_MIN:
@@ -666,6 +671,12 @@ def keep_books():
     for item_id in list(load()["book"]):
         if item_id not in keep:
             remove("book", item_id)
+    # and a book begun onto the disk but not whole (no room, the server gone) that is no longer wanted: its parts
+    # are in no entry of the index (only this thread fetches books)
+    books = OFFLINE_DIR / "books"
+    for folder in list(books.iterdir()) if books.is_dir() else []:
+        if folder.name not in keep and folder.name not in load()["book"]:
+            shutil.rmtree(folder, ignore_errors=True)
     with lock:
         wanted["book"][:] = [x for x in wanted["book"] if x in keep]
         order = wanted["book"] + [x for x in keep if x not in wanted["book"]]

@@ -112,6 +112,7 @@ function pictureFailed(img) {
   }
   if (img.tagName !== "IMG" || !img.closest(".card .art")) return;
   if (img.classList.contains("now")) return img.remove(); // a dock tile's cover of what plays: its symbol again
+  if (img.classList.contains("now-pic")) return; // a live tile's programme: its channel's logo again (showTvNow)
   const ph = document.createElement("div");
   ph.className = "ph";
   const name = img.closest(".card").querySelector(".label")?.textContent ?? "";

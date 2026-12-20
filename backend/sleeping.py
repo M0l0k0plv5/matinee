@@ -21,11 +21,13 @@ class SleepTimer:
 
     def __init__(self):
         self.mode = None   # minutes, "end" or None
+        # when the time is up, by the monotonic clock: the wall clock, set by the network a while after the start
+        # (a Raspberry Pi keeps none of its own), would jump and end it early
         self.until = None
 
     def set(self, mode):
         self.mode = mode
-        self.until = time.time() + mode * self.UNIT if isinstance(mode, (int, float)) else None
+        self.until = time.monotonic() + mode * self.UNIT if isinstance(mode, (int, float)) else None
 
     def cycle(self, book=False):
         steps = self.BOOK_STEPS if book else self.STEPS
@@ -40,7 +42,7 @@ class SleepTimer:
         return self.mode == "chapter"
 
     def due(self):
-        return self.until is not None and time.time() >= self.until
+        return self.until is not None and time.monotonic() >= self.until
 
     def label(self):
         if self.mode is None:
@@ -49,14 +51,14 @@ class SleepTimer:
             return t("sleep_end")
         if self.at_chapter:
             return t("sleep_chapter")
-        return t("sleep_min", m=max(1, round((self.until - time.time()) / self.UNIT)))
+        return t("sleep_min", m=max(1, round((self.until - time.monotonic()) / self.UNIT)))
 
     def state(self):
         if self.mode is None:
             return None
         if self.at_chapter:
             return {"chapter": True}
-        return {"end": True} if self.at_end else {"left": max(0, int((self.until - time.time()) * 60 / self.UNIT))}
+        return {"end": True} if self.at_end else {"left": max(0, int((self.until - time.monotonic()) * 60 / self.UNIT))}
 
     def fade(self, mpv):
         """Turn the sound down to nothing; returns the volume it had, which stays the one kept."""

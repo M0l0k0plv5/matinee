@@ -991,6 +991,15 @@ class PlayerSkipIntroAutoTest(PlayerBase):
         wait_for(lambda: isinstance(self.skip(), dict), timeout=3, msg="offered on OK when going back into it")
         self.assertLess(self.pos(), 7, "not skipped a second time")
 
+    def test_next_episodes_intro_skipped_too(self):
+        # the test episodes' intros all begin at the same second, as a series' mostly do
+        self.play("e11", resume=False)
+        wait_for(lambda: self.pos() >= 7.8, timeout=6, msg="past the first episode's intro")
+        self.backend.mpv("script-message", "kino-next")
+        wait_for(lambda: self.status()["itemId"] == "e12", timeout=10, msg="the next episode")
+        wait_for(lambda: (self.pos() or 0) >= 7.8, timeout=6, msg="past its intro without a key as well")
+        self.assertLess(self.pos(), 9.5, "jumped, not played through")
+
 
 class PlayerSkipIntroOffTest(PlayerBase):
     speed = 1
@@ -1379,6 +1388,19 @@ class PlayerSleepTest(PlayerBase):
         self.wait_stopped(timeout=10)
         self.play("m2", resume=False)
         self.assertEqual(self.backend.mpv("get_property", "volume"), 80, "not the faded one")
+
+
+class PlayerSleepAskTest(PlayerBase):
+    """Asked "Still watching?" after every episode: the sleep timer "at the end" stops all the same, and is done."""
+    env = {"KINO_SLEEP_UNIT": "0.05", "KINO_ASK_TIMEOUT": "6"}
+    conf = {"ask": 1}
+
+    def test_at_the_end_rather_than_asking(self):
+        self.play("e11", resume=False)
+        self.assertEqual(self.backend.request("/sleep", {"mode": "end"})[0], 200)
+        self.wait_stopped(timeout=30)
+        self.assertEqual(self.status()["itemId"], "e11", "no next episode")
+        self.assertIsNone(self.status()["sleep"], "done, as without the question")
 
 
 class PlayerConvertTest(PlayerBase):
