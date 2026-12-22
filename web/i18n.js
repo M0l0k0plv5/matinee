@@ -191,6 +191,7 @@ const STRINGS = {
     playlistNew: "New Playlist…",
     playlistEmpty: "No songs in it yet.",
     playlistNameHint: "A name for the playlist",
+    nameLetters: "éèöüäñ", // on the letter grid for a name, besides a to z
     playlistAdded: "Added to “{name}”",
     playlistRemove: "Remove from Playlist",
     playlistRemoved: "Removed: {name}",
@@ -1075,6 +1076,7 @@ const STRINGS = {
     playlistNew: "Neue Playlist…",
     playlistEmpty: "Noch keine Titel.",
     playlistNameHint: "Ein Name für die Playlist",
+    nameLetters: "äöüßéè", // on the letter grid for a name, besides a to z
     playlistAdded: "Zu „{name}“ hinzugefügt",
     playlistRemove: "Aus der Playlist entfernen",
     playlistRemoved: "Entfernt: {name}",

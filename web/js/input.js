@@ -124,7 +124,7 @@ function typeText(raw) {
   const secret = current.name === "svcentry" && SVC_SECRET.has(current.args.field);
   let text = raw.replace(/[\r\n\t]+/g, secret ? "" : " ");
   if (!secret) text = text.replace(/ {2,}/g, " ").trim();
-  if (current.name === "svcentry" && !secret && current.args.svc !== "playlist") text = text.replace(/ /g, "");
+  if (current.name === "svcentry" && !secret && !NAMED.has(current.args.svc)) text = text.replace(/ /g, "");
   if (!text) return;
   shift(false);
   typeKey(text.slice(0, 500), true);

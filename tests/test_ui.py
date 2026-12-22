@@ -2961,6 +2961,16 @@ class UiMenuTest(UiBase):
         self.assertIn("Not set up", self.b.js("$('[data-k=svc-connect] .sval').textContent"))
         self.assertFalse(self.b.js("!!$('[data-k=svc-remove]')"), "nothing to remove yet")
 
+    def test_removing_a_service_asks_first(self):
+        self.b.js("window.sent = []; svcSend = async (...a) => { sent.push(a); return true; }; svcRemove(document.activeElement, 'navidrome')")
+        self.assertEqual(self.texts("#options .opt"), ["Cancel", "Remove"])
+        self.b.key("Enter")
+        self.assertEqual(self.b.js("sent.length"), 0, "one OK too many removes nothing")
+        self.b.js("svcRemove(document.activeElement, 'navidrome')")
+        self.b.key("ArrowDown")
+        self.b.key("Enter")
+        self.b.wait_js("sent.length === 1", msg="removed")
+
     def test_tiles_go_round(self):
         self.b.js("focusEl($('[data-k=menu-next]'))")  # the first
         self.b.key("ArrowLeft")

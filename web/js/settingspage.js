@@ -157,7 +157,7 @@ Object.assign(views, {
   // Bluetooth: speakers and headphones; it looks for devices nearby as soon as it opens
   // A server, user name, password or API key for a service, typed on the letter grid (or a keyboard); Done keeps it
   async svcentry({ svc, field, q = "" }) {
-    view.innerHTML = searchPage(SVC_MARKS).replace('<div class="search">', '<div class="search entry">');
+    view.innerHTML = searchPage(NAMED.has(svc) ? nameMarks() : SVC_MARKS).replace('<div class="search">', '<div class="search entry">');
     showQuery(q);
     $("#results").innerHTML = `<div class="hint">${t(svcHint(svc, field))}</div>
       <div class="actions"><button class="btn f" data-k="svc-done" data-action="svcdone">${t("done")}</button></div>`;

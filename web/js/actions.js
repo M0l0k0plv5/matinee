@@ -136,7 +136,7 @@ async function activate(el) {
   else if (a === "svcdone") svcDone();
   else if (a === "svcconnect") svcConnect(el.dataset.svc);
   else if (a === "everywhere") signInEverywhere();
-  else if (a === "svcremove") svcRemove(el.dataset.svc);
+  else if (a === "svcremove") svcRemove(el, el.dataset.svc);
   else if (a === "choose") chooseSetting(el);
   else if (a === "libcheck") current.name === "libcheck" ? render(current, "lc-again") : navigate("libcheck", {});
   else if (a === "libfix") lcAsk(el);

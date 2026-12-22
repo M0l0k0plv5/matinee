@@ -40,6 +40,9 @@ const svcIcon = (svc) => ({ navidrome: ICON_MUSIC, audiobookshelf: ICON_BOOKS, p
 const svcSession = (svc, fresh) => (svc === "navidrome" ? musicSession(fresh) : svc === "podfetch" ? podSession(fresh) : bookSession(fresh));
 const SVC_FIELDS = { navidrome: ["server", "username", "password"], audiobookshelf: ["server", "key"], podfetch: ["server", "username", "password"] };
 const SVC_MARKS = [...".:/-_@!#&"]; // what server addresses and passwords need besides letters and digits
+// a name (a playlist's, another device's): the letters a language has besides a to z, and a name's signs
+const nameMarks = () => [...t("nameLetters"), ...MARKS];
+const NAMED = new Set(["playlist", "hdmi"]); // svcentry's fields that are such a name
 const SVC_HINTS = { server: "svcServerHint", username: "svcUserHint", password: "svcPasswordHint", key: "svcKeyHint" };
 const SVC_SECRET = new Set(["password", "key"]);
 // what a field is for, said beside it while typing (the account's move: Jellyfin's password, the other device's code)
@@ -257,12 +260,13 @@ async function signInEverywhere() {
   render(current, "ev-signin");
 }
 
-async function svcRemove(svc) {
-  if (await svcSend(svc, { remove: true })) {
+function svcRemove(el, svc) {
+  showOptions(el, t("svcRemoveHint"), [{ label: t("cancel") }, { label: t("svcRemove"), run: async () => {
+    if (!await svcSend(svc, { remove: true })) return;
     svcDraft[svc] = {};
     toast(t("removed"));
     render(current, "svc-server");
-  }
+  } }]);
 }
 
 // which settings the options menu leads to: those of the area one is in, in the main menu the general ones
