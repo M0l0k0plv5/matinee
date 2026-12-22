@@ -4245,8 +4245,12 @@ class UiStartupTest(unittest.TestCase):
         from test_network import Discovery
         mock = MockJellyfin().start()
         discovery = Discovery([{"Address": mock.url, "Id": "a1", "Name": "Living Room"}])
+        no_bluetooth = Path(temp_dir("kino-no-bt-")) / "bluetoothctl"  # whatever the computer running the tests has
+        no_bluetooth.write_text("#!/bin/sh\nexit 1\n")
+        no_bluetooth.chmod(0o755)
         backend = Backend(mock.url, env={"KINO_JF_DISCOVER": discovery.addr, "KINO_JF_DISCOVER_WAIT": "0.5",
-                                         "KINO_NET_CHECK_HOST": "localhost"})
+                                         "KINO_NET_CHECK_HOST": "localhost",
+                                         "PATH": f"{no_bluetooth.parent}:{os.environ['PATH']}"})
         (backend.conf / "config.json").unlink()
         backend.start(wait_ready=False)
         browser = Chromium(backend.url)
@@ -4315,7 +4319,7 @@ class UiStartupTest(unittest.TestCase):
                 browser.type(text, pause=0.03)
                 browser.js("focusEl($('[data-k=svc-done]'))")
                 browser.key("Enter")
-                browser.wait_js(f"current.name === 'welcome' && $('[data-k=local-create]')", msg="back")
+                browser.wait_js("current.name === 'welcome' && $('[data-k=local-create]')", msg="back")
             browser.js("focusEl($('[data-k=local-create]'))")
             browser.key("Enter")
             browser.wait_js("current.args?.step === 'jellyfin' && !$('[data-k=local-create]') && $('[data-k=welcome-next]')", timeout=20, msg="set up and signed in")

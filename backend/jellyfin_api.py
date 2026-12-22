@@ -1,7 +1,6 @@
 """The Jellyfin client: connections, requests, signing in (and staying signed in), the network watch."""
 import errno
 import http.client
-import http.cookies
 import io
 import json
 import os

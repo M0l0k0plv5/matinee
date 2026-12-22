@@ -215,7 +215,7 @@ class DeployTest(unittest.TestCase):
             script = f"{d}/kino-nightly-update"
             shutil.copy(ROOT / "deploy/nightly-update", script)
             fake.mkdir()
-            log, broken = Path(d) / "systemctl.log", Path(d) / "broken"
+            log = Path(d) / "systemctl.log"
             # a version that falls over at once: kino --session's probation goes back to the one before by itself
             (fake / "systemctl").write_text(f'#!/bin/sh\nif [ "$1" = is-failed ]; then [ -e {log}.failed ]; exit $?; fi\necho "$@" >> {log}\n'
                                             f'[ "$1" != restart ] || [ "$(git -C {clone} log -1 --format=%s)" != "falls over" ] '

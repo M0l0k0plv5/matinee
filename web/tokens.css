@@ -63,7 +63,6 @@
   --fill: rgba(246, 241, 234, 0.12);   /* a button or chip at rest */
   --fill-raised: rgba(246, 241, 234, 0.15);
   --fill-track: rgba(246, 241, 234, 0.2); /* the empty part of a bar, a separator */
-  --fill-sel: rgba(246, 241, 234, 0.24);
   --badge-light: rgba(246, 241, 234, 0.9);
   --line: rgba(246, 241, 234, 0.09);   /* the thin edge of glass */
   --frame: 0.26rem;              /* the sage frame round a focused tile's picture */

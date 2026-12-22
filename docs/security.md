@@ -32,6 +32,9 @@
 - What "Same on Every Device" keeps alike (the settings, the tracks chosen for a show, what was hidden)
   is stored on the Jellyfin server, among the user's display preferences for the client "kino": the server's
   administrators can read it there. No passwords, tokens or sign-ins to other servers go with it.
+- For Matinee Remote, short lists of what was heard last and what is new (music, audiobooks, podcasts) are stored there
+  too, for the client "kino-remote", with small pictures. No address, token or password of those servers goes with
+  them.
 
 ## Bluetooth
 

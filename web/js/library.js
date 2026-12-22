@@ -181,7 +181,7 @@ async function loadEpisodes(seriesId, seasonId, scrollTo) {
     card(e, { land: true, key: `ep-${e.Id}`, action: isMissing(e) ? "missing" : "play", label: `${e.IndexNumber ?? ""}. ${e.Name}`,
       sub: isMissing(e) ? t("notInLibrary") : e.RunTimeTicks ? duration(e.RunTimeTicks) : "" })
       .replace('<div class="card', `<div class="card ep${isMissing(e) ? " missing" : ""}`)
-      .replace(/<\/div>\s*$/, `${overviewOf(e) ? `<div class="ep-overview">${esc(overviewOf(e))}</div>` : ""}</div>`)
+      .replace(/<\/div>\s*$/, () => `${overviewOf(e) ? `<div class="ep-overview">${esc(overviewOf(e))}</div>` : ""}</div>`)
   ).join("");
   document.querySelectorAll(".chip").forEach((c) => c.classList.toggle("sel", c.dataset.id === seasonId));
   const target = scrollTo && strip.querySelector(`[data-k="ep-${scrollTo}"]`);

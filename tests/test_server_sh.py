@@ -3,7 +3,6 @@ place of the system (KINO_SYSROOT) and with the system's tools played by small s
 systemd, Samba's smbpasswd, firewalld, SELinux's chcon. Each acts as the real one does where server.sh once went wrong
 on it (pacman asking which runtime, firewall-cmd refusing a service and ports in one call)."""
 import json
-import os
 import shutil
 import subprocess
 import sys

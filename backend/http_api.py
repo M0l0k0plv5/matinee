@@ -112,7 +112,7 @@ class Handler(BaseHTTPRequestHandler):
         except http.cookies.CookieError:
             return False
         sent = cookies.get("kino")
-        return sent is not None and hmac.compare_digest(sent.value, UI_SECRET)
+        return sent is not None and hmac.compare_digest(sent.value.encode(), UI_SECRET.encode())  # bytes: a str only ASCII
 
     def do_GET(self):
         if not self.allowed():

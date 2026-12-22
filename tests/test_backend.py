@@ -1548,6 +1548,7 @@ class SecurityTest(unittest.TestCase):
         body = json.dumps({"action": "poweroff"}).encode()
         self.assertEqual(self.raw("POST", "/system", {**host, "Content-Type": "application/json"}, body), 403)
         self.assertEqual(self.raw("GET", "/session", {**host, "Cookie": "kino=guessed"}), 403, "a guessed secret")
+        self.assertEqual(self.raw("GET", "/session", {**host, "Cookie": 'kino="\\303\\251"'}), 403, "one not in ASCII")
         self.assertEqual(self.raw("GET", "/", host), 200, "the page itself, which brings the cookie")
         with urllib.request.urlopen(f"{self.backend.url}/", timeout=10) as r:
             cookie = r.headers.get("Set-Cookie")

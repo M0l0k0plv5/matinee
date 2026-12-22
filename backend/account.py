@@ -157,7 +157,7 @@ def transfer_given(body, peer):
         w = transfer["wait"]
         if not waiting(w):
             return 404, {"error": "transfer_gone"}
-        if not hmac.compare_digest(str(body.get("code", "")), w["code"]):
+        if not hmac.compare_digest(str(body.get("code", "")).encode(errors="replace"), w["code"].encode()):
             w["tries"] += 1
             return 403, {"error": "transfer_code"}
         try:
