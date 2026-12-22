@@ -39,6 +39,7 @@ class MockAudiobookshelf:
                           {"id": "lib2", "name": "Radio Plays", "mediaType": "book"}]
         self.other_books = [book("bk20", "A Radio Play", 1, 2)]  # the second library's
         self.progress = {}    # item id → {"currentTime", "duration", "progress", "isFinished"}
+        self.bookmarks = []   # {"libraryItemId", "time", "title"}
         self.accounts = {}    # another person's user name → password: their token "token-<name>" from /login
         self.sessions = {}    # session id → item id
         self.reports = []     # (what, session id, body): sync and close, in the order they came
@@ -183,8 +184,16 @@ class MockAbsHandler(BaseHTTPRequestHandler):
                 pass  # mpv lets go when it seeks
             return
         if method == "GET" and p == "/api/me":
-            return self.reply({"id": "u1", "username": "me", "token": "secret-user-token", "mediaProgress": [
+            return self.reply({"id": "u1", "username": "me", "token": "secret-user-token", "bookmarks": m.bookmarks, "mediaProgress": [
                 {"id": f"p-{k}", "libraryItemId": k, "episodeId": None, **v} for k, v in m.progress.items()]})
+        if len(parts) in (5, 6) and parts[:3] == ["api", "me", "item"] and parts[4] == "bookmark":
+            if method == "POST" and len(parts) == 5:
+                body = self.body()
+                m.bookmarks.append({"libraryItemId": parts[3], "time": body["time"], "title": body["title"], "createdAt": 1})
+                return self.reply(m.bookmarks[-1])
+            if method == "DELETE" and len(parts) == 6:
+                m.bookmarks[:] = [b for b in m.bookmarks if (b["libraryItemId"], b["time"]) != (parts[3], float(parts[5]))]
+                return self.reply(b"OK", ctype="text/plain")
         if method == "GET" and p == "/api/me/items-in-progress":
             return self.reply({"libraryItems": m.begun()})
         if method == "GET" and len(parts) == 5 and parts[:3] == ["api", "me", "progress"] and parts[4] == "remove-from-continue-listening":
@@ -225,6 +234,9 @@ class MockAbsHandler(BaseHTTPRequestHandler):
 
     def do_POST(self):
         self.route("POST")
+
+    def do_DELETE(self):
+        self.route("DELETE")
 
     def do_PATCH(self):
         self.route("PATCH")

@@ -946,6 +946,7 @@ class UiTest(UiBase):
         for step in range(4):
             self.b.key("ArrowDown", pause=0.1)
             time.sleep(0.6)  # the page has slid into place
+            self.b.wait_js("document.getAnimations().every((a) => a.playState !== 'running' || a.effect.getTiming().iterations === Infinity)", msg="at rest")
             self.assertEqual(self.b.js(cut), 0, f"step {step + 1}: no row's names cut in half by the top edge")
         top = self.b.js("document.activeElement.getBoundingClientRect().top")
         self.assertGreater(top, 0, "the focused row in view")
@@ -3022,7 +3023,7 @@ class UiBooksTest(UiBase):
         self.assertEqual(self.texts(".menu .tiles .label"), ["Up Next", "Movies & Shows", "Music", "Audiobooks", "Search", "Settings"])
         self.b.js("focusEl($('[data-k=menu-books]'))")  # the dock starts on Up Next
         self.assertEqual(self.focus(), "menu-books")
-        self.b.wait_js("document.querySelector('#shelf').dataset.for === 'books' && document.querySelector('#shelf .card.sq')",
+        self.b.wait_js("document.querySelector('#shelf h2')?.textContent === 'Continue Listening' && document.querySelector('#shelf .card.sq')",
                        msg="books on the shelf")
         self.assertEqual(self.texts("#shelf h2"), ["Continue Listening"])
         self.assertEqual(self.texts("#shelf .label"), ["Folge 10: The Tenth"])
@@ -3137,7 +3138,7 @@ class UiBooksTest(UiBase):
         self.assertEqual(self.texts(".np-queue .track .t"), ["Part 1", "Part 2"])
         self.assertEqual(self.b.js("$('.np-album').textContent"), "Part 1")
         shown = self.b.js("[...document.querySelectorAll('.np-buttons .btn')].filter((b) => !b.hidden).map((b) => b.dataset.k)")
-        self.assertEqual(shown, ["np-back", "np-pause", "np-fwd", "np-speed", "np-sleep"])
+        self.assertEqual(shown, ["np-back", "np-pause", "np-fwd", "np-speed", "np-mark", "np-sleep"])
         self.b.key("ArrowRight")
         self.b.key("ArrowRight")
         self.b.key("Enter")
@@ -3156,6 +3157,29 @@ class UiBooksTest(UiBase):
         self.b.wait_js("$('.np-album').textContent === 'Part 2'", msg="the second chapter")
         self.b.key("MediaRewind")
         self.b.wait_js("musicState.pos < 3", msg="30 seconds back")
+
+    def test_a_bookmark_set_played_and_removed(self):
+        self.addCleanup(self.abs.bookmarks.clear)
+        self.b.js("bookPlay('bk10', 5)")
+        self.b.wait_js("current.name === 'nowplaying' && musicState.pos >= 5", msg="in its second chapter")
+        self.b.js("focusEl($('[data-k=np-mark]'))")
+        self.b.key("Enter")
+        self.b.wait_js("$('#toast').textContent.startsWith('Bookmark at 0:0')", msg="set")
+        self.assertEqual([(x["libraryItemId"], x["title"]) for x in self.abs.bookmarks], [("bk10", "Part 2")], "named after the chapter")
+        self.b.js("navigate('book', {id: 'bk10'})")
+        self.b.wait_js("current.name === 'book' && $('[data-k=bmark-0]')", msg="on the book's page")
+        self.assertEqual(self.texts(".music-detail .tracks h2"), ["Bookmarks", "Chapters"])
+        self.b.js("focusEl($('[data-k=bmark-0]'))")
+        self.b.key("Enter")
+        self.b.wait_js("current.name === 'nowplaying'", msg="played from there")
+        self.b.js("navigate('book', {id: 'bk10'})")
+        self.b.wait_js("current.name === 'book' && $('[data-k=bmark-0]')")
+        self.b.js("focusEl($('[data-k=bmark-0]'))")
+        self.b.key("Enter", hold_ms=900)
+        self.assertEqual(self.texts("#options .opt")[0], "Remove Bookmark")
+        self.b.key("Enter")
+        self.b.wait_js("current.name === 'book' && $('.music-detail') && !$('[data-k=bmark-0]')", msg="gone")
+        self.assertEqual(self.abs.bookmarks, [])
 
     def test_a_year_from_the_server_cannot_run_code(self):
         bk = self.abs.item("bk1")
@@ -3394,6 +3418,48 @@ class UiMusicTest(UiBase):
         bottom = self.b.js("[...document.querySelectorAll('.music-home .row')].pop().getBoundingClientRect().bottom")
         self.assertLessEqual(bottom, self.b.js("innerHeight"), "the titles below the covers are not cut off")
         self.assertGreater(bottom, self.b.js("innerHeight") - 120, "and there is no empty space below")
+
+    def option(self, label):
+        """OK on this line of the options open."""
+        labels = self.texts("#options .opt")
+        self.assertIn(label, labels)
+        for _ in range(labels.index(label)):
+            self.b.key("ArrowDown")
+        self.b.key("Enter")
+
+    def test_a_playlist_made_changed_and_deleted(self):
+        before = list(self.nd.playlists)
+        self.addCleanup(lambda: self.nd.playlists.__setitem__(slice(None), before))
+        self.b.js("navigate('album', {id: 'al3'})")
+        self.b.wait_js("current.name === 'album' && $('[data-k=track-0]')", msg="album page")
+        self.b.js("focusEl($('[data-k=track-0]'))")
+        self.b.key("Enter", hold_ms=900)
+        self.option("Add to Playlist…")
+        self.b.wait_js("!$('#options').hidden && $('#options .opt').textContent === 'New Playlist…'", msg="the choice")
+        self.assertEqual(self.texts("#options .opt"), ["New Playlist…", "Road Trip"])
+        self.b.key("Enter")
+        self.b.wait_js("current.name === 'svcentry' && $('[data-k=svc-done]')", msg="its name")
+        self.b.js("typeText('My Mix'); focusEl($('[data-k=svc-done]'))")
+        self.b.key("Enter")
+        self.b.wait_js("$('#toast').textContent === 'Added to “My Mix”'", msg="made")
+        self.b.wait_js("current.name === 'album'", msg="back on the album")
+        made = self.nd.playlists[-1]
+        self.assertEqual((made["name"], [x["id"] for x in made["entry"]]), ("My Mix", ["s7"]))
+        self.b.js(f"navigate('playlist', {{id: '{made['id']}'}})")
+        self.b.wait_js("current.name === 'playlist' && $('[data-k=track-0]')", msg="its page")
+        self.b.js("focusEl($('[data-k=track-0]'))")
+        self.b.key("Enter", hold_ms=900)
+        self.option("Remove from Playlist")
+        self.b.wait_js("current.name === 'playlist' && $('.music-detail') && !$('[data-k=track-0]')", msg="off it")
+        self.b.js("navigate('playlists', {})")
+        self.b.wait_js("current.name === 'playlists' && document.querySelectorAll('.grid .card').length === 2")
+        self.b.js("focusEl(document.querySelectorAll('.grid .card')[1])")
+        self.b.key("Enter", hold_ms=900)
+        self.option("Delete Playlist")
+        self.b.wait_js("!$('#options').hidden && $('#options h2').textContent.startsWith('Delete the playlist')", msg="asked")
+        self.option("Delete Playlist")
+        self.b.wait_js("document.querySelectorAll('.grid .card').length === 1", msg="gone")
+        self.assertEqual(self.nd.playlists, before)
 
     def test_play_next_from_the_options(self):
         songs = self.backend.request("/nd/getAlbum?id=al1")[1]["album"]["song"]
@@ -4405,7 +4471,7 @@ class UiPodcastsTest(UiBase):
                          ["Up Next", "Movies & Shows", "Music", "Audiobooks", "Podcasts", "Search", "Settings"])
         self.assertEqual(self.b.js("$('.menu .tiles').dataset.n"), "7")
         self.b.js("focusEl($('[data-k=menu-podcasts]'))")
-        self.b.wait_js("$('#shelf').dataset.for === 'podcasts' && $('#shelf .card.sq')", msg="podcasts on the shelf")
+        self.b.wait_js("$('#shelf h2')?.textContent === 'Continue Listening' && $('#shelf .card.sq')", msg="podcasts on the shelf")
         self.assertEqual(self.texts("#shelf h2"), ["Continue Listening"])
         self.assertEqual(self.texts("#shelf .label"), ["Episode 1: First"])
         self.assertTrue(self.b.js("!!$('#shelf .card .progress')"), "how far it was heard")

@@ -133,14 +133,15 @@ Object.assign(views, {
   },
 
   async playlists() {
-    const r = await nd("getPlaylists");
+    const [r] = await Promise.all([nd("getPlaylists"), loadOwnPlaylists()]);
     const lists = r.playlists.playlist ?? [];
     view.innerHTML = `<div class="grid-page">${kicker(partName("music"))}<h1>${t("playlists")} <span class="count">${lists.length}</span></h1>
       ${lists.length ? musicGrid(lists, "playlist", "pl") : `<div class="hint">${t("nothingFound")}</div>`}</div>`;
   },
 
   async playlist({ id }) {
-    const pl = (await nd("getPlaylist", { id })).playlist;
+    const [{ playlist: pl }] = await Promise.all([nd("getPlaylist", { id }), loadOwnPlaylists()]);
+    pagePlaylist = pl;
     musicDetail(pl, pl.entry ?? [], [], "", true);
     pageWall(`playlist-${pl.id}`, (pl.entry ?? []).map((s) => s.coverArt));
   },
@@ -184,6 +185,7 @@ Object.assign(views, {
         <button class="btn f" data-k="np-fwd" data-action="mctl" data-cmd="ahead" hidden>${ICON_FWD30}</button>
         <button class="btn f np-speed" data-k="np-speed" data-action="npspeed" hidden></button>
         <button class="btn f" data-k="np-star" data-action="npstar"></button>
+        <button class="btn f" data-k="np-mark" data-action="npmark" aria-label="${esc(t("bookmarkAdd"))}" hidden>${ICON_BOOKMARK}</button>
         <button class="btn f" data-k="np-lyrics" data-action="nplyrics" aria-label="${esc(t("lyrics"))}">${ICON_LYRICS}</button>
         <button class="btn f" data-k="np-handoff" data-action="nphandoff" aria-label="${esc(t("handoffTip"))}">${ICON_TV}</button>
         <button class="btn f np-sleep" data-k="np-sleep" data-action="npsleep" aria-label="${esc(t("sleepTimer"))}">${ICON_MOON}<span></span></button></div>
@@ -403,8 +405,9 @@ function musicDetail(x, songs, meta, more = "", artists = false) {
   view.innerHTML = `<div id="stage-art" class="beside"></div><div class="detail music-detail moving"><section class="hero with-poster">
       <div class="poster sq">${src ? `<img src="${src}" decoding="async" alt="">` : ""}</div>
       <div class="info">${kicker(t(x.entry ? "kindPlaylist" : "kindAlbum"))}<h1 class="title">${esc(x.name)}</h1><div class="meta">${facts.map((f) => `<span>${f}</span>`).join("")}</div>
-        <div class="actions"><button class="btn f" data-k="mplay" data-action="mplayall">${ICON_PLAY}${t("play")}</button>
-          <button class="btn f" data-k="mshuffle" data-action="mshuffleall">${ICON_SHUFFLE}${t("shuffle")}</button>${more}</div></div></section>
+        ${songs.length ? "" : `<div class="hint small">${t("playlistEmpty")}</div>`}
+        <div class="actions">${songs.length ? `<button class="btn f" data-k="mplay" data-action="mplayall">${ICON_PLAY}${t("play")}</button>
+          <button class="btn f" data-k="mshuffle" data-action="mshuffleall">${ICON_SHUFFLE}${t("shuffle")}</button>` : ""}${more}</div></div></section>
     <section class="tracks">${trackRows(songs, "track", artists || songs.some((s) => s.artist !== x.artist))}</section></div>`;
   if (src) setBackdrop(cover(x.coverArt, 1920));
 }
@@ -468,6 +471,7 @@ async function musicAction(a, el, it) {
   }
   else if (a === "mctl") musicKey(el.dataset.cmd);
   else if (a === "npspeed") nextSpeed();
+  else if (a === "npmark") bookmarkHere();
   else if (a === "bchapter") {
     const song = musicState.active && musicState.queue[musicState.index];
     if (song?.book) musicControl("seek", song.chapters[Number(el.dataset.i)].start);
@@ -602,12 +606,11 @@ async function musicPlay(songs, start) {
 }
 
 // "Play Next" and "Add to Queue": the music goes on, the songs join the queue
+const songsOf = async (x) => (x.kind === "album" ? (await nd("getAlbum", { id: x.id }, false)).album.song ?? []
+  : x.kind === "playlist" ? (await nd("getPlaylist", { id: x.id }, false)).playlist.entry ?? [] : [x]);
 async function musicQueue(x, next) {
   let songs;
-  try {
-    songs = x.kind === "album" ? (await nd("getAlbum", { id: x.id }, false)).album.song ?? []
-      : x.kind === "playlist" ? (await nd("getPlaylist", { id: x.id }, false)).playlist.entry ?? [] : [x];
-  } catch (e) { return toast(e.message, 5000); }
+  try { songs = await songsOf(x); } catch (e) { return toast(e.message, 5000); }
   if (!songs.length) return;
   const keep = songs.map(({ id, title, artist, album, albumId, coverArt, duration, starred }) => ({ id, title, artist, album, albumId, coverArt, duration, starred }));
   const r = await fetch("/music/queue", { method: "POST", headers: JSON_HEADERS, body: JSON.stringify({ songs: keep, next }) }).catch(() => null);
@@ -615,6 +618,51 @@ async function musicQueue(x, next) {
   const name = x.kind === "song" ? x.title : x.name;
   toast(t(next ? "queuedNext" : "queuedEnd", { name }));
   musicPoll();
+}
+
+// Playlists made on the TV: a song, an album or another playlist's songs into one there or a new one (its name typed
+// on the letter grid, as a service's address: svcentry), a song off one, or one deleted. Only one's own can be
+// changed (ownPlaylists: not another user's, nor one Navidrome fills by rules)
+let ownPlaylists = [], pagePlaylist = null;
+async function loadOwnPlaylists() {
+  const lists = await getJson("/music/playlists");
+  if (Array.isArray(lists)) ownPlaylists = lists;
+  return Array.isArray(lists);
+}
+const isOwnPlaylist = (id) => ownPlaylists.some((p) => p.id === id);
+const postPlaylist = (what) => fetch("/music/playlist", { method: "POST", headers: JSON_HEADERS, body: JSON.stringify(what) }).then((r) => r.ok).catch(() => false);
+async function playlistChoose(el, x) {
+  const gen = renderGen, there = await loadOwnPlaylists();
+  if (gen !== renderGen || !options.hidden) return; // another page or menu meanwhile: not over that
+  if (!there) return toast(t("err_nd_unreachable"), 5000);
+  const lists = ownPlaylists.filter((p) => !(x.kind === "playlist" && p.id === x.id));
+  showOptions(el, x.kind === "song" ? x.title : x.name, [
+    { label: t("playlistNew"), run: () => { svcDraft.playlist = { from: x }; navigate("svcentry", { svc: "playlist", field: "name", q: "" }); } },
+    ...lists.map((p) => ({ label: p.name, run: () => playlistAdd(x, { do: "add", id: p.id }, p.name) }))]);
+}
+async function playlistAdd(x, to, name) {
+  let songs;
+  try { songs = await songsOf(x); } catch (e) { return toast(e.message, 5000); }
+  if (!songs.length) return toast(t("nothingFound"), 4000);
+  const ok = await postPlaylist({ ...to, songs: songs.map((s) => s.id) });
+  toast(ok ? t("playlistAdded", { name }) : t("saveFailed"), ok ? 2500 : 4000);
+}
+function playlistNamed({ from, name }) { // Done on the letter grid
+  const called = (name ?? "").trim();
+  if (called && from) playlistAdd(from, { do: "create", name: called }, called);
+}
+async function playlistRemove(id, index, song) {
+  if (!await postPlaylist({ do: "remove", id, index, song: song.id })) toast(t("saveFailed"), 4000);
+  else toast(t("playlistRemoved", { name: song.title }));
+  refresh(neighbourKey(`track-${index}`)); // also when it failed: the list may have been changed elsewhere
+}
+function playlistDelete(el, { id, name }) {
+  const key = el.dataset.k;
+  showOptions(el, t("playlistDeleteAsk", { name }), [{ label: t("cancel") }, { label: t("playlistDelete"), run: async () => {
+    if (!await postPlaylist({ do: "delete", id })) return toast(t("saveFailed"), 4000);
+    toast(t("playlistDeleted", { name }));
+    refresh(neighbourKey(key));
+  } }]);
 }
 
 // the buttons and keys of the music, which mean something else with a book
@@ -740,6 +788,7 @@ function showMusic(fresh = false) {
     // back and ahead by 30 seconds, faster or slower if wished
     for (const k of ["np-star", "np-lyrics", "np-prev", "np-next", "np-handoff"]) np.querySelector(`[data-k="${k}"]`).hidden = !!(song.radio || song.book);
     for (const k of ["np-back", "np-fwd", "np-speed"]) np.querySelector(`[data-k="${k}"]`).hidden = !song.book;
+    np.querySelector('[data-k="np-mark"]').hidden = !song.book || song.podcast != null; // Podfetch keeps none
     if ((song.radio || song.book) && lyricsOn) showLyrics(false);
     // the lyrics open stay open for the next song, in the queue's place
     np.querySelector(".np-up").hidden = !!song.radio;

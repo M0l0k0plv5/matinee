@@ -64,8 +64,8 @@ Schalte den Fernseher und den TV-Computer ein. Matinee führt dich durch ein paa
 Jeden Schritt außer der Sprache kannst du mit **Später** überspringen. Unter **Einstellungen → System →
 Ersteinrichtung** lassen sich die Schritte jederzeit wiederholen.
 
-Musik, Hörbücher und Podcasts richtest du über ihre Kacheln im Hauptmenü ein: Kachel öffnen, Server und Anmeldung
-eintragen. Brauchst du sie nicht, lässt du sie einfach weg.
+Musik und Hörbücher richtest du über ihre Kacheln im Hauptmenü ein, Podcasts in den Einstellungen: öffnen, Server
+und Anmeldung eintragen. Brauchst du sie nicht, lässt du sie einfach weg.
 
 ## Noch kein Medienserver?
 
@@ -162,7 +162,8 @@ Unten liegen die Kacheln, darüber zeigt ein Regal, was in der gewählten Kachel
   Matinee „Schaust du noch?“: OK spielt weiter, Zurück beendet. Ohne Antwort hört die Wiedergabe nach einer Minute auf.
 - **Tonspur und Untertitel:** mit **Menü** während des Films. Was du für eine Serie wählst, gilt auch für ihre
   nächsten Folgen. Fehlen Untertitel, findet **Untertitel suchen** welche im Internet, wenn Jellyfin dafür ein Plugin
-  hat (etwa OpenSubtitles).
+  hat (etwa OpenSubtitles). Kommen sie zu früh oder zu spät, hilft **Untertitel verschieben**. Matinee merkt sich das für
+  den Film oder die Folge.
 - **Bibliothek prüfen** (**Einstellungen → Filme & Serien**): findet Filme, die Jellyfin falsch erkannt hat, und
   korrigiert sie nach deiner Bestätigung. Braucht ein Jellyfin-Konto mit Administratorrechten.
 
@@ -171,9 +172,11 @@ Was du in Matinee schaust, kennt auch Jellyfin. Auf dem Handy geht es an derselb
 ## Musik, Hörbücher und Podcasts
 
 - **Musik (Navidrome):** Alben, Künstler, Playlists, Zufallswiedergabe. **Läuft gerade** zeigt Cover, Fortschritt und
-  Warteschlange. Unten in Matinee zeigt eine Leiste, was läuft. Ein Film beendet die Musik.
+  Warteschlange. Unten in Matinee zeigt eine Leiste, was läuft. Ein Film beendet die Musik. **OK halten** auf einem Titel
+  oder Album fügt es zu einer Playlist hinzu, auch zu einer neuen.
 - **Hörbücher (Audiobookshelf):** Ein Buch läuft im Hintergrund wie Musik, mit Kapiteln, 30 Sekunden vor und zurück
   und einstellbarem Tempo. Audiobookshelf merkt sich die Stelle, die App auf dem Handy macht dort weiter.
+  Das **Lesezeichen** unter **Läuft gerade** hält eine Stelle fest; die Liste steht auf der Seite des Buchs.
 - **Podcasts (Podfetch):** Sendungen nach Kategorie, die neuesten Folgen, angefangene Folgen. In der Podcast-Suche
   findest du auch neue Podcasts zum Abonnieren.
 - **Auch ohne Server:** Unter Einstellungen → Podcasts → **Folgen speichern** und Einstellungen → Hörbücher →

@@ -19,6 +19,7 @@ class Tracks:
                 self.pick_sub_file(mpv, p)
             audio = mpv.get("current-tracks/audio") or {}
             sub = mpv.get("current-tracks/sub")
+            p["delay"] = round(mpv.get("sub-delay") or 0, 1)
         except OSError:
             return
         file_sub = p["sub_streams"].get((sub or {}).get("external-filename"), {})
@@ -40,6 +41,7 @@ class Tracks:
             return
         if not got:
             return mpv.command("show-text", t("sub_failed"), 4000)
+        mpv.command("set_property", "sub-delay", 0)  # how far the ones before were moved says nothing about these
         mpv.command("sub-add", got["url"], "select", "", got["lang"] or "")
         p["sub_streams"][got["url"]] = {"lang": got["lang"], "index": got["index"], "forced": False}
         mpv.command("set_property", "user-data/kino/sublangs", {u: x["lang"] or "" for u, x in p["sub_streams"].items()})
@@ -93,6 +95,7 @@ class Tracks:
     def remember_tracks(self, p):
         """Keep what someone changed by hand for the show, so its next episodes start with it; for a film, so it goes
         on with it."""
+        self.remember_delay(p)
         key = tracks_key(p["item"])
         if not key or "choice" not in p:
             return
@@ -109,6 +112,25 @@ class Tracks:
                     tracks[key] = {**tracks.get(key, {}), **changed}
             except OSError as e:
                 print(f"Tracks not kept: {e}", file=sys.stderr)
+
+    def remember_delay(self, p):
+        """Keep how far the subtitles were moved (the info panel's "Subtitle Timing…") for this film or episode: the
+        next episode's files are others."""
+        key, delay = p["item"].get("Id"), p.get("delay")
+        if not key or delay is None or delay == p["prefs"].get("delay", 0):
+            return
+        try:  # as remember_tracks
+            with changing(TRACKS_FILE, load_tracks) as tracks:
+                kept = {k: v for k, v in tracks.get(key, {}).items() if k != "delay"}
+                if delay:
+                    kept["delay"] = f"{delay:g}"
+                if kept:
+                    tracks[key] = kept
+                else:
+                    tracks.pop(key, None)
+            p["prefs"]["delay"] = delay
+        except OSError as e:
+            print(f"Subtitle timing not kept: {e}", file=sys.stderr)
 
     def remember_volume(self, mpv, volume=None):
         """Keep the volume for next time; `volume` if given (the sleep timer turned it down to nothing)."""

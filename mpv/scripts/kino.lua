@@ -302,8 +302,9 @@ end
 -- name and description too (user-data/kino/about).
 local panel = mp.create_osd_overlay("ass-events")
 panel.res_x, panel.res_y, panel.z = 1920, 1080, 1
-local P = { tab = 1, row = 0, top = 1, idle = nil, tick = nil, find = false } -- row 0: on the tabs
--- find: the subtitles tab shows subtitles from the internet (its last row, "Find Subtitles…"), until the tabs again
+local P = { tab = 1, row = 0, top = 1, idle = nil, tick = nil, find = false, timing = false } -- row 0: on the tabs
+-- find: the subtitles tab shows subtitles from the internet (its last row, "Find Subtitles…"), until the tabs again;
+-- timing: it shows the steps to move the subtitles by ("Subtitle Timing…"), the same way
 local PANEL_KEYS = { UP = "up", KP_UP = "up", DOWN = "down", KP_DOWN = "down", LEFT = "left", KP_LEFT = "left",
     RIGHT = "right", KP_RIGHT = "right", ENTER = "ok", KP_ENTER = "ok", ESC = "close", BS = "close",
     GO_BACK = "close", MBTN_BACK = "close", MBTN_RIGHT = "close", CANCEL = "close", MENU = "close", TAB = "close", TOOLS = "close", c = "close" }
@@ -356,6 +357,13 @@ local function speed_name(v)
     return (string.format("%g", v):gsub("%.", ui("decimal", "."))) .. "×"
 end
 
+-- how far the subtitles are moved, in words
+local function delay_name(s)
+    if math.abs(s) < 0.05 then return ui("asfile", "As in the File") end
+    local n = string.format("%g", math.floor(math.abs(s) * 10 + 0.5) / 10):gsub("%.", ui("decimal", "."))
+    return (ui(s < 0 and "earlier" or "later", s < 0 and "{n} s earlier" or "{n} s later"):gsub("{n}", n))
+end
+
 -- a tab's list: each row its name, a grey addition, whether it is the one playing, and what OK does
 local function panel_rows(id)
     local out = {}
@@ -381,6 +389,19 @@ local function panel_rows(id)
                 mp.add_timeout(1.2, function() mp.commandv("script-message", "kino-quit") end)
             end }
         end
+    elseif id == "subtitles" and P.timing then
+        -- each OK a step earlier or later, the subtitles below to be seen; the row between them says where they are and
+        -- takes them back. The backend keeps it for this film or episode (player_tracks.py, remember_delay)
+        local now = mp.get_property_number("sub-delay") or 0
+        for _, step in ipairs({ -1, -0.1, 0, 0.1, 1 }) do
+            local still = step == 0
+            out[#out + 1] = { name = delay_name(step), on = still and math.abs(now) < 0.05,
+                extra = still and math.abs(now) >= 0.05 and delay_name(now) or "",
+                pick = function()
+                    local to = still and 0 or math.floor((now + step) * 10 + 0.5) / 10
+                    mp.set_property_number("sub-delay", math.max(-600, math.min(600, to))) -- as the backend (SUB_DELAY_MAX)
+                end }
+        end
     elseif id == "subtitles" and P.find then
         -- found by Jellyfin (backend/library.py: find_remote_subs); OK downloads the one chosen, which is then picked
         local found = mp.get_property_native("user-data/kino/subfind") or {}
@@ -402,12 +423,16 @@ local function panel_rows(id)
                 pick = function() mp.set_property("sid", "no") end }
         end
         local sublangs = mp.get_property_native("user-data/kino/sublangs") or {}
+        local subnames = mp.get_property_native("user-data/kino/subnames") or {}
         for _, t in ipairs(mp.get_property_native("track-list") or {}) do
             if t.type == kind then
                 local name = lang_name(t.lang or sublangs[t["external-filename"] or ""])
                 local extra = {}
-                if t.title and t.title ~= "" then
-                    if name and t.title:lower() ~= name:lower() then extra[#extra + 1] = t.title else name = name or t.title end
+                -- a file's title is what mpv makes of its address, the access to the server in it: never shown
+                local title = t.title
+                if t["external-filename"] then title = subnames[t["external-filename"]] end
+                if title and title ~= "" then
+                    if name and title:lower() ~= name:lower() then extra[#extra + 1] = title else name = name or title end
                 end
                 name = name or ui(id, id) .. " " .. t.id
                 if kind == "audio" then
@@ -436,6 +461,11 @@ local function panel_rows(id)
                 if on then mp.commandv("af", "remove", "@quiet") else mp.commandv("af", "add", ui("quietaf", "")) end
                 mp.commandv("script-message", "kino-quiet", on and "off" or "on")
             end }
+        end
+        if kind == "sub" and mp.get_property_native("current-tracks/sub") and not mp.get_property_native("user-data/kino/live") then
+            local now = mp.get_property_number("sub-delay") or 0
+            out[#out + 1] = { name = ui("timing", "Subtitle Timing…"), extra = math.abs(now) >= 0.05 and delay_name(now) or "",
+                pick = function() P.timing, P.row, P.top = true, 3, 1 end }
         end
         if kind == "sub" and mp.get_property_native("user-data/kino/subsearch") then -- a Jellyfin movie or episode
             out[#out + 1] = { name = ui("find", "Find Subtitles…"), extra = "", pick = function()
@@ -514,7 +544,7 @@ end
 local function panel_close()
     if not panel_shown then return end
     panel_shown = false
-    P.find = false
+    P.find, P.timing = false, false
     for key in pairs(PANEL_KEYS) do mp.remove_key_binding("kino-panel-" .. key) end
     if P.idle then P.idle:kill() P.idle = nil end
     if P.tick then P.tick:kill() P.tick = nil end
@@ -531,13 +561,13 @@ local function panel_key(what)
     if what == "close" then return panel_close() end
     if what == "left" or what == "right" then
         P.tab = math.max(1, math.min(#tabs, P.tab + (what == "left" and -1 or 1)))
-        P.row, P.top, P.find = 0, 1, false
+        P.row, P.top, P.find, P.timing = 0, 1, false, false
     elseif what == "down" then
         P.row = math.min(#rows, P.row + 1)
     elseif what == "up" then
         if P.row == 0 then return panel_close() end
         P.row = P.row - 1
-        if P.row == 0 then P.find = false end -- the subtitles at hand again
+        if P.row == 0 then P.find, P.timing = false, false end -- the subtitles at hand again
     elseif what == "ok" then
         if P.row == 0 then
             if #rows == 0 then return panel_close() end -- Info: OK closes it

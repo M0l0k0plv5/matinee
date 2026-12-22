@@ -825,6 +825,40 @@ class PlayerRealtimeTest(PlayerBase):
         self.key("ENTER")  # Info has no list: OK on its tabs closes it
         self.assertEqual(self.panel(), "", "not stuck on a row Info does not have")
 
+    def test_subtitles_moved(self):
+        """"Subtitle Timing…" below the subtitles: each OK a step, kept for this episode, not for the next."""
+        self.play("e21", resume=False)
+        track = next(t for t in self.backend.mpv("get_property", "track-list") if t["type"] == "sub")
+        self.backend.mpv("set_property", "sid", track["id"])
+        delay = lambda: round(self.backend.mpv("get_property", "sub-delay"), 1)
+        subs = sum(t["type"] == "sub" for t in self.backend.mpv("get_property", "track-list"))
+        self.key("MENU")
+        for _ in range(3):
+            if self.panel() != "subtitles":
+                self.key("RIGHT")
+        for _ in range(1 + subs + 1):  # "Off", the subtitles, "Subtitle Timing…"
+            self.key("DOWN")
+        self.key("ENTER")  # onto "As in the File"
+        self.key("DOWN")
+        self.key("ENTER")
+        self.key("ENTER")
+        self.assertEqual(delay(), 0.2, "0.1 s later, twice")
+        self.key("DOWN")
+        self.key("ENTER")
+        self.assertEqual(delay(), 1.2, "and a second")
+        self.assertEqual(self.panel(), "subtitles", "open, to see them")
+        self.key("ESC")
+        self.assertEqual(self.panel(), "")
+        time.sleep(1.2)
+        self.key("GO_BACK")
+        self.wait_stopped()
+        self.assertEqual(json.loads((self.backend.conf / "tracks.json").read_text())["e21"], {"delay": "1.2"})
+        self.play("e21", resume=False)
+        self.assertEqual(delay(), 1.2, "as it was left")
+        self.backend.mpv("script-message", "kino-next")
+        wait_for(lambda: self.mock.reports_for("/Playing")[-1]["ItemId"] == "e22", msg="the next episode")
+        self.assertEqual(delay(), 0, "its own file")
+
     def test_subtitles_found_while_watching(self):
         """The subtitles tab's last row: subtitles from the internet, the language set first; OK downloads and picks."""
         self.play("m2", resume=False)

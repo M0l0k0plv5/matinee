@@ -372,8 +372,9 @@ body.busy::after {
 #options[hidden] { display: none; }
 #options .options-box { position: absolute; right: var(--pad); bottom: var(--sp-12); min-width: 24rem; max-width: calc(40 * var(--u)); padding: var(--sp-4);
   border-radius: var(--r-lg); background: var(--glass); backdrop-filter: var(--glass-blur); border: var(--glass-edge); box-shadow: var(--liquid-rim); }
+#options .options-box { max-height: calc(100vh - 2 * var(--sp-12)); box-sizing: border-box; overflow-y: auto; scrollbar-width: none; }
 #options h2 { margin: var(--sp-2) var(--sp-4) var(--sp-3); font-size: var(--t-callout); color: var(--muted); font-weight: var(--w-regular);
-  white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  white-space: pre-line; overflow-wrap: anywhere; } /* whole: a question says here what is lost */
 #options .opt { padding: var(--sp-3) var(--sp-4); border-radius: var(--r-sm); font-size: var(--t-body); transition: background var(--dur-fast), color var(--dur-fast); }
 #options .opt.sel { background: var(--accent); color: var(--focus-ink); }
 #options .opt.on::after { content: "✓"; float: right; margin-left: var(--sp-8); } /* the one a setting is set to */

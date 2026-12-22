@@ -135,7 +135,8 @@ def panel_texts():
     under each of their codes, and the filter of "Reduce Loud Sounds"."""
     texts = {k: STRINGS[core.LANG][f"p_{k}"] for k in ("info", "chapters", "audio", "subtitles", "off", "chapter", "forced",
                                                     "speed", "normal", "decimal", "find", "looking", "none", "failed",
-                                                    "handoff", "handing", "quiet")}
+                                                    "handoff", "handing", "quiet", "timing", "earlier", "later",
+                                                    "asfile")}
     texts["quietaf"] = preferences.QUIET_FILTER  # not a word: what Audio's "Reduce Loud Sounds" adds to mpv's filters
     texts["langs"] = {code: name for codes, name in zip(LANG_ALIASES, LANG_NAMES[core.LANG]) for code in codes}
     return texts
@@ -158,11 +159,16 @@ def lang_codes(lang):
     return next((list(a) for a in LANG_ALIASES if lang in a), [lang])
 
 
+SUB_DELAY_MAX = 600  # s: further than anyone moves subtitles by hand
+
+
 def load_tracks():
-    """Audio and subtitles chosen per show, and per film: {series or film id: {"audio": lang, "sub": lang or "no"}}."""
+    """Audio and subtitles chosen per show, and per film: {series or film id: {"audio": lang, "sub": lang or "no"}};
+    and how far a film's or an episode's subtitles were moved, under its own id: {"delay": seconds, as a string}
+    (all strings: the sync takes no others)."""
     try:
-        return json.loads(TRACKS_FILE.read_text())
-    except (OSError, ValueError):
+        return {k: v for k, v in json.loads(TRACKS_FILE.read_text()).items() if isinstance(v, dict)}
+    except (OSError, ValueError, AttributeError):  # also a file of another shape, edited by hand
         return {}
 
 
@@ -170,6 +176,15 @@ def tracks_key(item):
     """Where a choice of audio and subtitles is kept: a show's for all its episodes, any other video its own (a film
     switched to its German track and stopped came back in English)."""
     return item.get("SeriesId") if item.get("Type") == "Episode" else item.get("Id")
+
+
+def sub_delay(item):
+    """How many seconds later (negative: earlier) this film's or episode's subtitles were set to come."""
+    try:
+        delay = float(load_tracks().get(item.get("Id"), {}).get("delay", 0))
+    except (TypeError, ValueError):
+        return 0.0
+    return delay if abs(delay) <= SUB_DELAY_MAX else 0.0  # also no "nan"
 
 
 def track_prefs(item):
@@ -191,7 +206,7 @@ def track_prefs(item):
     return {"alang": alang, "slang": slang, "sid": "no" if off else "auto",
             # subtitles someone chose are shown even in the language of the audio
             "matching": "yes" if (sub and sub != "no") or subs == "always" else "forced", "sub": sub,
-            "subs_off": subs == "off"}
+            "subs_off": subs == "off", "delay": sub_delay(item)}
 
 
 def preferred(streams, langs):
@@ -379,7 +394,8 @@ def prepare(item_id, resume, at=None, aside=False):
     external = [s for s in streams if s.get("Type") == "Subtitle" and s.get("IsExternal")]
     subs = [sub_url(s) for s in external]
     # mpv does not know the language of subtitle files, Jellyfin does
-    sub_streams = {sub_url(s): {"lang": s.get("Language"), "index": s["Index"], "forced": bool(s.get("IsForced"))}
+    sub_streams = {sub_url(s): {"lang": s.get("Language"), "index": s["Index"], "forced": bool(s.get("IsForced")),
+                               "name": s.get("Title") or ("SDH" if s.get("IsHearingImpaired") else "")}
                    for s in external}
     prefs = track_prefs(item)
     url = f"{core.SERVER}/Videos/{item_id}/stream?static=true&MediaSourceId={source['Id']}&ApiKey={key}"

@@ -90,6 +90,22 @@ class BookSessionTest(unittest.TestCase):
         finally:
             b.stop()
 
+    def test_bookmarks(self):
+        b = self.backend()
+        try:
+            set_abs_key(b, ABS_KEY)
+            for at, title in ((3, "Part 1"), (1, "Before")):
+                self.assertEqual(b.request("/abs/bookmark", {"id": "bk1", "time": at, "title": title, "on": True})[0], 200)
+            self.assertEqual(b.request("/abs/bookmark", {"id": "bk2", "time": 2, "title": "Other", "on": True})[0], 200)
+            self.assertEqual(b.request("/abs/bookmarks?id=bk1")[1], [{"time": 1, "title": "Before"}, {"time": 3, "title": "Part 1"}],
+                             "this book's, in its order, and nothing else of the account")
+            self.assertEqual(b.request("/abs/bookmark", {"id": "bk1", "time": 1, "on": False})[0], 200)
+            self.assertEqual([x["time"] for x in b.request("/abs/bookmarks?id=bk1")[1]], [3])
+            for bad in ({"id": "a/b", "time": 1, "title": "x"}, {"id": "bk1", "time": "1", "title": "x"}, {"id": "bk1", "time": 1}):
+                self.assertEqual(b.request("/abs/bookmark", {**bad, "on": True})[0], 400, bad)
+        finally:
+            b.stop()
+
     def test_mark_as_heard(self):
         b = self.backend()
         try:

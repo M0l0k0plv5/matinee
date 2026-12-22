@@ -39,6 +39,8 @@ trial = threading.local()
 ND_METHODS = {"ping", "getAlbumList2", "getAlbum", "getArtists", "getArtist", "getPlaylists", "getPlaylist",
               "search3", "getRandomSongs", "getCoverArt", "getTopSongs", "getLyricsBySongId", "getStarred2",
               "getInternetRadioStations"}
+# changes that made twice are another change (Subsonic has them as GET, which a broken connection would repeat)
+ND_ONCE = {"createPlaylist", "updatePlaylist", "deletePlaylist"}
 nd_creds = {}
 
 
@@ -85,7 +87,7 @@ def nd_request(method, params, creds=None):
     if not creds and not nd_creds.get("token") and not nd_load_creds():
         raise NavidromeError("nd_login_required")
     try:
-        r = pool.request(f"/rest/{method}?{nd_query(params, creds)}")
+        r = pool.request(f"/rest/{method}?{nd_query(params, creds)}", once=method in ND_ONCE)
     except (OSError, http.client.HTTPException) as e:  # also an answer broken off (IncompleteRead), no OSError
         raise NavidromeError("nd_unreachable") from e
     return r.status, r.headers.get("Content-Type", "application/json"), r.body
@@ -120,6 +122,39 @@ def nd_station(station_id):
     if not st or urllib.parse.urlsplit(st.get("streamUrl", "")).scheme not in ("http", "https"):
         raise ValueError("no such station")
     return {"id": st["id"], "title": st["name"], "radio": True, "url": st["streamUrl"]}
+
+
+PLAYLIST_STEP = 100  # songs a request adds: they go in its address
+
+
+def nd_playlists():
+    """The playlists one can change: one's own, but for those Navidrome fills by rules."""
+    me = str(ND.get("username", "")).casefold()
+    return [{"id": p["id"], "name": p.get("name", "")} for p in nd("getPlaylists").get("playlists", {}).get("playlist") or []
+            if str(p.get("owner") or me).casefold() == me and not p.get("readonly")]
+
+
+def nd_playlist_add(songs, playlist_id=None, name=None):
+    """Songs (their ids) at the end of a playlist, or in a new one of this name."""
+    if playlist_id is None:
+        playlist_id = nd("createPlaylist", name=name, songId=songs[:PLAYLIST_STEP])["playlist"]["id"]
+        try:
+            return nd_playlist_add(songs[PLAYLIST_STEP:], playlist_id)
+        except NavidromeError:  # not half a playlist: it is said to have failed, and made again
+            nd("deletePlaylist", id=playlist_id)
+            raise
+    for i in range(0, len(songs), PLAYLIST_STEP):
+        nd("updatePlaylist", playlistId=playlist_id, songIdToAdd=songs[i:i + PLAYLIST_STEP])
+
+
+def nd_playlist_remove(playlist_id, index, song_id):
+    """A song off a playlist, by its place there: only if it still stands there (changed elsewhere meanwhile, another
+    would go). Whether it did."""
+    songs = nd("getPlaylist", id=playlist_id)["playlist"].get("entry") or []
+    if index >= len(songs) or songs[index]["id"] != song_id:
+        return False
+    nd("updatePlaylist", playlistId=playlist_id, songIndexToRemove=index)
+    return True
 
 
 def nd_try(password):
@@ -218,6 +253,21 @@ def abs_authenticate(token):
     write_private(ABS_FILE, json.dumps(abs_try(token)))
     abs_creds.clear()
     abs_creds["token"] = token
+
+
+def abs_bookmarks(item_id):
+    """A book's bookmarks, in its order: [{"time", "title"}]. They are Audiobookshelf's own, so its app has them too."""
+    marks = [{"time": b["time"], "title": str(b.get("title") or "")} for b in absj("/api/me").get("bookmarks") or []
+             if b.get("libraryItemId") == item_id and isinstance(b.get("time"), (int, float))]
+    return sorted(marks, key=lambda b: b["time"])
+
+
+def abs_bookmark(item_id, at, title, on):
+    """Set a bookmark in a book at a second of it, or take it away."""
+    if on:
+        absj(f"/api/me/item/{item_id}/bookmark", "POST", {"time": at, "title": title})
+    else:
+        absj(f"/api/me/item/{item_id}/bookmark/{at}", "DELETE")
 
 
 def abs_session():

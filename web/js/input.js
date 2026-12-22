@@ -26,7 +26,7 @@ async function sizeKey(val) {
   const r = await fetch("/settings", { method: "POST", headers: JSON_HEADERS, body: JSON.stringify({ size: val }) }).catch(() => null);
   if (!r?.ok) return toast(t("saveFailed"), 4000);
   useSize(val);
-  toast(`${t("uiSize")}: ${t({ tv: "uiSizeTv", desk: "uiSizeDesk", auto: "effectsAuto" }[val])}`);
+  toast(`${t("uiSize")}: ${t({ tv: "uiSizeTv", desk: "uiSizeDesk", auto: "sizeAuto" }[val])}`);
   render(current, document.activeElement?.dataset?.k);
 }
 const LONG_PRESS = 700;
@@ -124,7 +124,7 @@ function typeText(raw) {
   const secret = current.name === "svcentry" && SVC_SECRET.has(current.args.field);
   let text = raw.replace(/[\r\n\t]+/g, secret ? "" : " ");
   if (!secret) text = text.replace(/ {2,}/g, " ").trim();
-  if (current.name === "svcentry" && !secret) text = text.replace(/ /g, "");
+  if (current.name === "svcentry" && !secret && current.args.svc !== "playlist") text = text.replace(/ /g, "");
   if (!text) return;
   shift(false);
   typeKey(text.slice(0, 500), true);

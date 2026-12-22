@@ -336,6 +336,36 @@ class MusicExtrasTest(unittest.TestCase):
         self.assertEqual(self.b.request("/music/star", {"type": "playlist", "id": "pl1", "on": True})[0], 400)
         self.assertEqual(self.b.request("/nd/star?id=s1")[0], 403, "only through /music/star")
 
+    def test_playlists_made_and_changed(self):
+        post = lambda **what: self.b.request("/music/playlist", what)[0]
+        self.nd.playlists += [{"id": "plx", "name": "Someone's", "owner": "other", "entry": []},
+                              {"id": "ply", "name": "By rules", "owner": ND_USER, "readonly": True, "entry": []}]
+        self.assertEqual(self.b.request("/music/playlists")[1], [{"id": "pl1", "name": "Road Trip"}], "only those one can change")
+        self.assertEqual(post(do="create", name=" Café & me ", songs=["s1"] * 150 + ["s2"]), 200)
+        new = self.nd.playlists[-1]
+        self.assertEqual((new["name"], len(new["entry"]), new["entry"][-1]["id"]), ("Café & me", 151, "s2"), "more than one request's")
+        self.assertEqual(post(do="add", id="pl1", songs=["s3"]), 200)
+        ids = lambda: [x["id"] for x in self.nd.playlists[0]["entry"]]
+        self.assertEqual(ids(), ["s2", "s7", "s3"])
+        self.assertEqual(post(do="remove", id="pl1", index=0, song="s7"), 409, "another stands there by now")
+        self.assertEqual(post(do="remove", id="pl1", index=1, song="s7"), 200)
+        self.assertEqual(ids(), ["s2", "s3"])
+        self.assertEqual(post(do="delete", id="plx"), 503, "another user's")
+        self.assertEqual(post(do="delete", id="pl1"), 200)
+        self.assertNotIn("pl1", [p["id"] for p in self.nd.playlists])
+        for bad in ({"do": "create", "name": " ", "songs": ["s1"]}, {"do": "add", "id": "pl1", "songs": []},
+                    {"do": "remove", "id": "pl1", "index": -1, "song": "s1"}, {"do": "delete"}, {"do": "other", "id": "pl1"}):
+            self.assertEqual(post(**bad), 400, bad)
+
+    def test_a_playlist_change_is_never_made_twice(self):
+        """The connection breaks after Navidrome made the change: not sent again, which would take off another song."""
+        self.nd.keep_open = True
+        self.b.request("/music/playlists")  # a connection to keep
+        self.nd.break_after_change = True
+        r = self.b.request("/music/playlist", {"do": "remove", "id": "pl1", "index": 0, "song": "s2"})[0]
+        self.assertEqual(r, 503)
+        self.assertEqual([x["id"] for x in self.nd.playlists[0]["entry"]], ["s7"], "one gone, not both")
+
     def test_radio(self):
         self.assertEqual(self.b.request("/music/play", {"radio": "st1"})[0], 200)
         wait_for(lambda: self.b.request("/music/status")[1].get("pos") is not None, msg="station playing")

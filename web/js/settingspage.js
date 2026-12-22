@@ -76,10 +76,10 @@ Object.assign(views, {
       ${choice("startwith", t("startWith"), [["menu", t("startMenu")], ["last", t("startLast")], ["live", t("startLive")]], t("startWithHint"))}
       ${choice("effects", t("effects"), [["auto", t("effectsAuto")], ["full", t("effectsFull")], ["calm", t("effectsCalm")], ["light", t("effectsLight")]],
         t("effectsHint", { now: t({ full: "effectsFull", calm: "effectsCalm", light: "effectsLight" }[fxNow()]) }))}
-      ${choice("size", t("uiSize"), [["auto", t("effectsAuto")], ["tv", t("uiSizeTv")], ["desk", t("uiSizeDesk")]],
+      ${choice("size", t("uiSize"), [["auto", t("sizeAuto")], ["tv", t("uiSizeTv")], ["desk", t("uiSizeDesk")]],
         t("uiSizeHint", { now: t(SIZE_AUTO === "desk" ? "uiSizeDesk" : "uiSizeTv") }))}
       ${choice("textsize", t("textSize"), [["normal", t("textNormal")], ["large", t("textLarge")]], t("textSizeHint"))}
-      ${choice("motion", t("motion"), [["full", t("textNormal")], ["less", t("motionLess")]], t("motionHint"))}
+      ${choice("motion", t("motion"), [["full", t("motionFull")], ["less", t("motionLess")]], t("motionHint"))}
       ${choice("sounds", t("sounds"), [["off", t("off")], ["low", t("soundsLow")], ["medium", t("soundsMedium")], ["high", t("soundsHigh")]], t("soundsHint"))}
       ${s.sounds !== "off" ? choice("soundkind", t("soundKind"), ["click", "tap", "wood", "glass", "soft"].map((k) => [k, t(`sound_${k}`)]), t("soundKindHint")) : ""}
       ${open("saver", t("screensaver"), now("screensaver", saverOpts), t("screensaverHint"))}
@@ -239,7 +239,7 @@ Object.assign(views, {
     const box = $("#sublist");
     if (!box) return;
     const chips = [["de", "Deutsch"], ["en", "English"], ["fr", "Français"], ["es", "Español"], ["nl", "Nederlands"]].map(([v, label]) =>
-      `<div class="chip f${data.lang === v ? " sel" : ""}" tabindex="-1" data-k="sublang-${v}" data-action="sublangopt" data-val="${v}">${label}</div>`).join("");
+      `<div class="chip f${data.lang === v ? " sel" : ""}" tabindex="-1" data-k="sublang-${v}"${data.lang === v ? " data-autofocus" : ""} data-action="sublangopt" data-val="${v}">${label}</div>`).join("");
     const rows = data.items.map((s, i) => srow(`sub-${i}`, s.name || s.provider,
       esc([s.match && t("subsMatch"), s.forced && t("subsForced"), s.hearing && "SDH", s.format.toUpperCase(), s.provider,
         s.downloads != null && `${s.downloads} ↓`].filter(Boolean).join(" · ")),

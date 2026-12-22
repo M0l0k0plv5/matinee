@@ -175,9 +175,10 @@ class Player(Tracks):
                 return mpv.command("set_property", "aid" if kind == "audio" else "sid", track["id"])
 
     def say(self, text, seconds):
-        """A message in the player while it plays (on its own connection, beside the one watching it)."""
+        """A message in the player while it plays (on its own connection, beside the one watching it). Whether mpv
+        took it: it may be starting or ending just now."""
         if not self.playing or not self.sock:
-            return
+            return False
         try:
             m = Mpv(self.sock)
             try:
@@ -185,7 +186,8 @@ class Player(Tracks):
             finally:
                 m.sock.close()
         except OSError:
-            pass
+            return False
+        return True
 
     @property
     def playing(self):
@@ -357,7 +359,7 @@ class Player(Tracks):
         mpv = self.connect(proc, sock_path)  # connect first so an early key press is not lost
         try:
             if mpv:
-                mpv.observe("pause", "eof-reached", "volume")
+                mpv.observe("pause", "eof-reached", "volume", "sub-delay")
                 mpv.command("set_property", "user-data/kino/ui", panel_texts())
                 mpv.command("set_property", "user-data/kino/subsearch", True)  # "Find Subtitles…" in the info panel
                 self.load(mpv, p)
@@ -879,6 +881,10 @@ class Player(Tracks):
                 continue  # still away
             again.update(start=int(max(0, pos - 3) * TICKS), cut_at=pos, note=None)
             again["session"]["PositionTicks"] = again["start"]
+            try:  # moved since the start, or while it waited: kept below (remember_tracks)
+                p["delay"] = again["prefs"]["delay"] = round(mpv.get("sub-delay") or 0, 1)
+            except OSError:
+                return None
             if "initial" in p and again["session"]["PlayMethod"] == p["session"]["PlayMethod"]:
                 # what to remember for the show stays measured from the first start, but only against the same kind of
                 # stream: a converted one may not carry the subtitles the file had, which is no one's choice of "no"
@@ -922,7 +928,7 @@ class Player(Tracks):
         mpv.props["eof-reached"] = False  # the end of the previous episode is handled
         prefs = p["prefs"]
         for prop, value in (("alang", prefs["alang"]), ("slang", prefs["slang"]), ("sid", prefs["sid"]),
-                            ("subs-with-matching-audio", prefs["matching"])):
+                            ("subs-with-matching-audio", prefs["matching"]), ("sub-delay", prefs["delay"])):
             mpv.command("set_property", prop, value)
         mpv.command("set_property", "start", f"{p['start'] / TICKS:.2f}" if p["start"] else "none")
         mpv.command("set_property", "force-media-title", p["title"])
@@ -933,6 +939,7 @@ class Player(Tracks):
         mpv.command("set_property", "user-data/kino/trickplay", mpv.previews.for_mpv() if mpv.previews else "")
         # the subtitle files' languages, which mpv does not know: for the info panel's list
         mpv.command("set_property", "user-data/kino/sublangs", {u: x["lang"] or "" for u, x in p["sub_streams"].items()})
+        mpv.command("set_property", "user-data/kino/subnames", {u: x.get("name") or "" for u, x in p["sub_streams"].items()})
         mpv.command("set_property", "osd-playing-msg", osd_text(p["note"] or ""))
         mpv.command("change-list", "sub-files", "clr", "")
         for u in p["subs"]:

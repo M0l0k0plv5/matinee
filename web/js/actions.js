@@ -78,9 +78,16 @@ async function setPlayed(id, played) {
   refresh();
 }
 
-function refresh() {
+function refresh(key = document.activeElement?.dataset?.k) {
   current.offsets = keepOffsets();
-  render(current, document.activeElement?.dataset?.k, view.scrollTop);
+  render(current, key, view.scrollTop);
+}
+// Where the focus goes once this one is taken away: numbered lines (track-3) move up, so only the last one's changes;
+// a tile keyed by what it shows gives it to the next, else to the one before
+function neighbourKey(key) {
+  const el = view.querySelector(`[data-k="${CSS.escape(key)}"]`), n = el?.dataset.i;
+  const next = el?.nextElementSibling, before = el?.previousElementSibling;
+  return (n != null && next ? key : (next ?? before)?.dataset.k) ?? key;
 }
 
 async function activate(el) {

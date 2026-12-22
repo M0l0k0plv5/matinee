@@ -214,6 +214,13 @@ async function runAllSearch(q) {
         ...(recent?.latest ?? []).filter((e) => has(e.title)).map((e) => episodeCard(e, `all-ep-${e.id}`))];
     }],
   ].filter(Boolean);
+  // the focus among the results before: onto the same one of the new, else their first
+  let back = box.contains(document.activeElement) ? document.activeElement.dataset.k : null;
+  const refocus = (at) => {
+    if (back == null || document.activeElement !== document.body) return;
+    const el = at.querySelector(`[data-k="${CSS.escape(back)}"]`) ?? at.querySelector(".f");
+    if (el) { back = null; focusEl(el, false); }
+  };
   box.innerHTML = parts.map(([id]) => `<section class="all-part" id="all-${id}"></section>`).join("")
     + `<div class="hint" id="all-none" hidden>${t("nothingFoundFor", { term: esc(term) })}</div>`;
   clearTimeout(busyTimer);
@@ -230,11 +237,13 @@ async function runAllSearch(q) {
       ? `<div class="actions all-more"><button class="btn f" data-k="all-more-${id}" data-action="allmore" data-val="${id}">${esc(t("moreIn", { part: name }))}</button></div>` : "";
     const part = $(`#all-${id}`);
     if (part) part.innerHTML = `<h2 class="results-title">${esc(name)}</h2><div class="grid${wide ? " wide" : ""}">${cards.slice(0, limit).join("")}</div>${more}`;
+    if (part) refocus(part);
   }));
   if (stale()) return;
   clearTimeout(busyTimer);
   document.body.classList.remove("busy");
   if (!any) $("#all-none")?.removeAttribute("hidden");
+  refocus(view); // nothing found: back to the letters
 }
 
 // Before a letter is typed, every search shows suggestions of its app instead of an empty half, another choice each

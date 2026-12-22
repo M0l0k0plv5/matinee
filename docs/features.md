@@ -150,6 +150,8 @@ Without one the settings say so and there are no tiles.
   has Jellyfin download them, keeps them with the video (so they are there on every device) and turns them on. The
   same search is among a movie's or an episode's options (OK held). Jellyfin finds them through a subtitle plugin on
   the server, such as OpenSubtitles (Dashboard → Plugins); without one the search finds nothing and says so.
+- **Subtitle timing:** subtitles that come too early or too late are moved in the info panel's subtitles tab
+  ("Subtitle Timing…"): each OK a tenth of a second or a second, the picture playing on. Kept for that film or episode.
 - **Volume:** the volume set in the player is kept for the next movie.
 - **Videos the computer cannot decode:** Matinee asks the graphics chip (`vainfo`) which videos it decodes itself. One it
   cannot, such as 4K HEVC with 10 bits and HDR on an older Intel chip, would stutter in software: Jellyfin converts it
@@ -213,6 +215,9 @@ Jellyfin's library settings, put TheMovieDb above TheTVDB for films.
 - **Stop following from the tile:** a podcast's options (OK held) offer to stop following it.
 - **Play next, add to queue:** while music plays, the options of a song, album or playlist (OK held) put it right after
   the current song or at the end of the queue.
+- **Playlists:** "Add to Playlist…" in the options (OK held) of a song, an album or a playlist puts its songs into a
+  playlist or a new one, named on the letter grid. OK held on a song of a playlist takes it off, on a playlist deletes
+  it (asked first). Only one's own playlists can be changed, not those Navidrome fills by rules.
 - **Continue on:** the screen button on "Now Playing" lists the other Matinees of the account that are on; one picked,
   the queue goes on there in the same song and place, and stops here. Like a video's (see controls.md), only with
   that Matinee's answer; one without a Navidrome of its own does not take it, and the music goes on here again.
@@ -233,6 +238,9 @@ Jellyfin's library settings, put TheMovieDb above TheTVDB for films.
 - **Listening:** a book plays in the background like music. "Now Playing" lists its chapters (OK goes to one); the
   buttons and the remote's fast forward and rewind go 30 seconds ahead and back; up and down go to the chapter before
   and the next one. The speed button steps from 0.8× to 2× and is kept for the next book.
+- **Bookmarks:** the bookmark button on "Now Playing" marks the place, named after its chapter. A book's page lists its
+  bookmarks above the chapters: OK plays from there, OK held removes one. They are Audiobookshelf's own, so its app
+  shows them too.
 - **Progress:** Audiobookshelf hears where the book is every 15 seconds and when it stops, so its own app carries on
   from there. Heard to the end, a book is marked as finished. A book's page marks it as heard, or as not heard (from the
   start again), a begun one either way, as a begun movie can be marked as watched or not; OK held on a book's tile

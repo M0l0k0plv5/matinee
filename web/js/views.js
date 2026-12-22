@@ -608,7 +608,7 @@ const views = {
     if (!r) throw new Error(t("tvFailed"));
     tvLastLive = r.lastLive;
     view.innerHTML = `<div id="stage-art" class="beside"></div><div class="grid-page">${kicker(partName("jellyfin"))}<h1>${t("ownChannels")} <span class="count">${r.own.length}</span></h1>
-      <div class="grid wide library-grid">${guideCard()}${r.own.map((c) => liveCard(c)).join("")}</div></div>`;
+      <div class="grid wide library-grid">${r.own.length ? guideCard() : ""}${r.own.map((c) => liveCard(c)).join("")}</div></div>`;
     const last = tvLastLive && view.querySelector(`[data-k="live-${CSS.escape(tvLastLive)}"]`);
     (last || view.querySelector(".grid [data-action=tvlive]") || view.querySelector(".grid .card"))?.setAttribute("data-autofocus", "");
     showTvNow(); // what runs comes onto the tiles afterwards
@@ -623,6 +623,7 @@ const views = {
     const px = (s) => `${((s - start) / 60) * EPG_PX}px`;
     const times = [];
     for (let s = start; s < end; s += 1800) times.push(`<span style="left:${px(s)}">${timeOfDay(new Date(s * 1000))}</span>`);
+    const mark = () => "";
     const rows = g.channels.map((c, n) => {
       const items = c.items.length ? c.items : [{ title: t("live"), start, end, live: true }];
       const cells = items.map((x, i) => {
@@ -631,7 +632,7 @@ const views = {
         if (to <= from) return "";
         return `<div class="epg-cell f${on || x.live ? " now" : ""}" tabindex="-1" data-k="epg-${n}-${i}" data-action="guidecell" data-c="${n}" data-i="${c.items.length ? i : -1}"
           data-start="${from}" data-end="${to}" style="left:${px(from)};width:calc(${px(to)} - ${px(from)} - 0.3rem)">
-          <b>${esc(x.title)}</b><small>${x.live ? "" : `${timeOfDay(new Date(x.start * 1000))}${x.sub ? ` · ${esc(x.sub)}` : ""}`}</small></div>`;
+          <b>${mark(c.id, x)}${esc(x.title)}</b><small>${x.live ? "" : `${timeOfDay(new Date(x.start * 1000))}${x.sub ? ` · ${esc(x.sub)}` : ""}`}</small></div>`;
       }).join("");
       const name = `<span>${esc(c.name)}</span>`; // one's own channels have no logo
       return `<div class="epg-row"><div class="epg-ch">${name}</div><div class="epg-line"><div class="epg-times">${cells}</div></div></div>`;

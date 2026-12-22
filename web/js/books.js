@@ -5,7 +5,7 @@
 /* ---------- Audiobooks (Audiobookshelf) ---------- */
 
 const BOOK_VIEWS = new Set(["books", "booklib", "book", "booksearch"]);
-const BOOK_ACTIONS = new Set(["bbook", "blib", "bplay", "bchapterplay", "bfinished", "bheardmenu"]);
+const BOOK_ACTIONS = new Set(["bbook", "blib", "bplay", "bchapterplay", "bfinished", "bheardmenu", "bmark"]);
 const BOOK_SPEEDS = [0.8, 1, 1.1, 1.25, 1.5, 1.75, 2];
 let absState = null, bookProgress = new Map(), pageBook = null;
 // whether there is an Audiobookshelf (the menu shows its tile) and whether it takes Matinee's API key
@@ -233,7 +233,9 @@ Object.assign(views, {
 
   // A book: cover, who wrote and reads it, carry on or from the start, heard or not, then its chapters
   async book({ id }) {
-    const [li] = await Promise.all([abs(`/api/items/${encodeURIComponent(id)}?expanded=1&include=progress`), loadBookProgress()]);
+    const [li, , bookmarks] = await Promise.all([abs(`/api/items/${encodeURIComponent(id)}?expanded=1&include=progress`), loadBookProgress(),
+      getJson(`/abs/bookmarks?id=${encodeURIComponent(id)}`)]);
+    const marks = Array.isArray(bookmarks) ? bookmarks : []; // Audiobookshelf away: the book from what is kept, without them
     const m = li.media ?? {}, md = m.metadata ?? {};
     // without the server the book's answer is the one kept from before; where it was heard to since (here) is in the
     // books' progress (backend/offline.py): that one, when it is newer
@@ -241,7 +243,7 @@ Object.assign(views, {
     const p = kept && kept.at * 1000 > (li.userMediaProgress?.lastUpdate ?? 0)
       ? { currentTime: (kept.progress ?? 0) * (m.duration ?? 0), isFinished: !!kept.finished } : li.userMediaProgress;
     const chapters = m.chapters ?? [];
-    pageBook = { id: li.id, chapters };
+    pageBook = { id: li.id, chapters, marks };
     const begun = p && !p.isFinished && p.currentTime > 0;
     const facts = [md.authorName && `<b>${esc(md.authorName)}</b>`, md.narratorName && esc(t("readBy", { names: md.narratorName })),
       /^\d{4}$/.test(md.publishedYear ?? "") && md.publishedYear, m.duration && duration(m.duration * TICKS), // a free text field: only a year
@@ -258,6 +260,8 @@ Object.assign(views, {
         <div class="poster sq"><img src="${bookCover(li, COVER_W)}" decoding="async" alt=""></div>
         <div class="info">${kicker(t("kindAudiobook"))}<h1 class="title">${esc(md.title ?? "")}</h1><div class="meta">${facts.map((f) => `<span>${f}</span>`).join("")}</div>
           ${about ? `<div class="overview">${esc(about)}</div>` : ""}<div class="actions">${actions}</div></div></section>
+      ${marks.length ? `<section class="tracks"><h2>${t("bookmarks")}</h2>${marks.map((b, i) => `<div class="track f" tabindex="-1" data-k="bmark-${i}" data-action="bmark" data-i="${i}">
+        <span class="no">${i + 1}</span><span class="t">${esc(b.title || t("bookmark"))}</span><span class="d">${clock(b.time * TICKS)}</span></div>`).join("")}</section>` : ""}
       ${chapters.length > 1 ? `<section class="tracks"><h2>${t("chapters")}</h2>${chapters.map((c, i) => `<div class="track f" tabindex="-1" data-k="chapter-${i}" data-action="bchapterplay" data-i="${i}">
         <span class="no">${i + 1}</span><span class="t">${esc(c.title)}</span><span class="d">${clock(Math.max(0, (c.end - c.start)) * TICKS)}</span></div>`).join("")}</section>` : ""}</div>`;
     setBackdrop(bookCover(li, 1920));
@@ -306,10 +310,10 @@ async function bookAction(a, el, it) {
   if (a === "bbook") navigate("book", { id: it.id });
   else if (a === "blib") navigate("booklib", { id: it.Id, name: it.title ?? it.Name, ...(it.unplayed ? { unplayed: true } : {}) });
   else if (a === "bplay") bookPlay(el.dataset.id, el.dataset.at != null ? Number(el.dataset.at) : undefined);
-  else if (a === "bchapterplay" && pageBook) {
-    const start = pageBook.chapters[Number(el.dataset.i)]?.start ?? 0;
+  else if ((a === "bchapterplay" || a === "bmark") && pageBook) {
+    const start = a === "bmark" ? pageBook.marks[Number(el.dataset.i)]?.time ?? 0 : pageBook.chapters[Number(el.dataset.i)]?.start ?? 0;
     const song = musicState.active && musicState.queue?.[musicState.index];
-    if (song?.book && song.id === pageBook.id) { // this book plays already: only to the chapter
+    if (song?.book && song.id === pageBook.id) { // this book plays already: only to that place
       await musicControl("seek", start);
       navigate("nowplaying", {});
     } else bookPlay(pageBook.id, start);
@@ -319,6 +323,23 @@ async function bookAction(a, el, it) {
     showOptions(el, el.dataset.name, [{ label: t("markHeard"), run: () => bookHeard(el.dataset.id, true) },
       { label: t("markUnheard"), run: () => bookHeard(el.dataset.id, false) }]);
   }
+}
+
+// A bookmark where the book playing is, named after its chapter, or one taken away (from the book's page). They are
+// kept by Audiobookshelf, whole seconds as its own app sets them
+const setBookmark = (id, time, title, on) => fetch("/abs/bookmark", { method: "POST", headers: JSON_HEADERS, body: JSON.stringify({ id, time, title, on }) })
+  .then((r) => r.ok).catch(() => false);
+async function bookmarkHere() {
+  const song = musicState.active && musicState.queue?.[musicState.index];
+  if (!song?.book || song.podcast != null || musicState.pos == null) return;
+  const time = Math.floor(musicState.pos), chapter = (song.chapters ?? []).findLast((c) => c.start <= musicState.pos + 0.5);
+  const ok = await setBookmark(song.id, time, chapter?.title || song.title || t("bookmark"), true);
+  toast(ok ? t("bookmarkSet", { time: clock(time * TICKS) }) : t("saveFailed"), ok ? 2500 : 4000);
+}
+async function bookmarkRemove(id, mark) {
+  if (!await setBookmark(id, mark.time, "", false)) return toast(t("saveFailed"), 4000);
+  toast(t("bookmarkRemoved"));
+  refresh(neighbourKey(`bmark-${pageBook?.marks.indexOf(mark)}`));
 }
 
 // A book marked as heard, or as not heard (from the start again): from its page or, OK held, from its tile

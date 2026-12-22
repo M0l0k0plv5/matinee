@@ -33,6 +33,7 @@ class MockNavidrome:
         self.requests = []    # every method called
         self.no_picture = set()  # cover ids without a picture of their own: Navidrome's placeholder
         self.stream_cut = 0   # the next song breaks off at this place of its file, and the server goes away
+        self.break_after_change = self.keep_open = False
         self.port = 0
         artists = [{"id": "ar1", "name": "Alpha Band"}, {"id": "ar2", "name": "Beta Singer"}]
         self.albums = [{"id": "al1", "name": "First Album", "artist": "Alpha Band", "artistId": "ar1", "year": 2020},
@@ -78,6 +79,10 @@ class MockNavidrome:
 
 
 class MockNdHandler(BaseHTTPRequestHandler):
+    def parse_request(self):
+        self.protocol_version = "HTTP/1.1" if self.m.keep_open else "HTTP/1.0"  # connections kept open, or one each
+        return super().parse_request()
+
     m: MockNavidrome
 
     def log_message(self, *args):
@@ -133,6 +138,27 @@ class MockNdHandler(BaseHTTPRequestHandler):
         if method == "getPlaylist":
             p = next((p for p in m.playlists if p["id"] == q.get("id")), None)
             return self.reply({"playlist": p}) if p else self.reply(error=(70, "not found"))
+        if method in ("createPlaylist", "updatePlaylist", "deletePlaylist"):
+            many = urllib.parse.parse_qs(u.query)
+            p = next((p for p in m.playlists if p["id"] == q.get("playlistId", q.get("id"))), None)
+            if method == "createPlaylist":
+                p = {"id": f"new{len(m.playlists)}", "name": q["name"], "owner": q["u"], "entry": []}
+                m.playlists.append(p)
+            elif not p:
+                return self.reply(error=(70, "not found"))
+            elif p.get("owner", q["u"]) != q["u"]:
+                return self.reply(error=(50, "not authorized"))
+            if method == "deletePlaylist":
+                m.playlists.remove(p)
+                return self.reply()
+            for i in sorted(map(int, many.get("songIndexToRemove", [])), reverse=True):
+                del p["entry"][i]
+            p["entry"] = p["entry"] + [m.songs[x] for x in many.get("songId", []) + many.get("songIdToAdd", [])]
+            p["songCount"] = len(p["entry"])
+            if m.break_after_change:
+                self.close_connection = True
+                return  # without an answer
+            return self.reply({"playlist": p} if method == "createPlaylist" else None)
         if method == "search3":
             term = q.get("query", "").lower()
             return self.reply({"searchResult3": {

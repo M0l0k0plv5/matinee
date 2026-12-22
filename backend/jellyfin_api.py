@@ -62,7 +62,8 @@ class Pool:
                 return conn
             conn.close()
 
-    def request(self, path, method="GET", data=None, headers=None):
+    def request(self, path, method="GET", data=None, headers=None, once=False):
+        """once: a change asked for by GET (Subsonic's), not to be made twice."""
         u = self.url
         headers = {**GZIP, **(headers or {})}
         while True:
@@ -80,7 +81,7 @@ class Pool:
                 body = r.read()
             except (ConnectionError, TimeoutError, http.client.HTTPException):
                 conn.close()
-                if reused and (not sent or method in self.SAFE_TWICE):
+                if reused and (not sent or method in self.SAFE_TWICE and not once):
                     continue
                 raise
             except BaseException:

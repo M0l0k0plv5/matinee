@@ -33,7 +33,7 @@ async function pickPlace(p) {
 
 // What is typed for Navidrome, Audiobookshelf and Podfetch before Sign In, by service; the password or key only here,
 // until sent
-const svcDraft = { navidrome: {}, audiobookshelf: {}, podfetch: {}, jellyfin: {}, transfer: {}, everywhere: {}, wifi: {}, hdmi: {}, local: {} };
+const svcDraft = { navidrome: {}, audiobookshelf: {}, podfetch: {}, jellyfin: {}, transfer: {}, everywhere: {}, wifi: {}, hdmi: {}, local: {}, playlist: {} };
 // each service's part of Matinee, its symbol, and whether it is there (with its sign-in) and its fields
 const SVC_PART = { navidrome: "music", audiobookshelf: "books", podfetch: "podcasts" };
 const svcIcon = (svc) => ({ navidrome: ICON_MUSIC, audiobookshelf: ICON_BOOKS, podfetch: ICON_PODCASTS }[svc]);
@@ -44,7 +44,7 @@ const SVC_HINTS = { server: "svcServerHint", username: "svcUserHint", password: 
 const SVC_SECRET = new Set(["password", "key"]);
 // what a field is for, said beside it while typing (the account's move: Jellyfin's password, the other device's code)
 const svcHint = (svc, field) => (svc === "transfer" ? (field === "code" ? "transferCodeHint" : "transferPasswordHint")
-  : svc === "wifi" ? "wifiPasswordHint" : svc === "hdmi" ? "hdmiNameHint"
+  : svc === "wifi" ? "wifiPasswordHint" : svc === "hdmi" ? "hdmiNameHint" : svc === "playlist" ? "playlistNameHint"
   : svc === "local" ? (field === "password" ? "localPasswordHint" : "localUserHint")
   : svc === "everywhere" && field === "server" ? "evServerHint" : SVC_HINTS[field]);
 const serviceState = (sess) => t(!sess.configured ? "svcNotSet" : sess.ready ? "svcConnected" : `err_${sess.error || "svc_unknown"}`);
@@ -87,6 +87,7 @@ function svcDone() {
   if (svc === "transfer") Promise.resolve(shown).then(() => transferNext(field));
   if (svc === "wifi") Promise.resolve(shown).then(() => wifiJoin(svcDraft.wifi.ssid, svcDraft.wifi.password));
   if (svc === "hdmi") Promise.resolve(shown).then(() => hdmiNamed(svcDraft.hdmi));
+  if (svc === "playlist") Promise.resolve(shown).then(() => playlistNamed(svcDraft.playlist));
 }
 
 /* ---------- The account: to another device, or off this one ---------- */

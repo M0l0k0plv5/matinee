@@ -36,8 +36,8 @@ from .live_events import listeners, listeners_lock
 from .forecast import find_places, place_name, weather
 from .tv import load_tv, tv_guide_grid, tv_live_channel, tv_now, tv_own, tv_remember_live
 from .syncing import sync
-from .services import (abs_book, ABS_PATHS, abs_request, abs_session, AbsError, absj, BOOK_SPEEDS, configure_service,
-    NavidromeError, nd, ND_METHODS, nd_request, nd_session, nd_station, CHART_COUNTRIES, pf_charts, pf_cover, pf_find, pf_follow, pf_heard,
+from .services import (abs_book, abs_bookmark, abs_bookmarks, ABS_PATHS, abs_request, abs_session, AbsError, absj, BOOK_SPEEDS, configure_service,
+    NavidromeError, nd, ND_METHODS, nd_playlist_add, nd_playlist_remove, nd_playlists, nd_request, nd_session, nd_station, CHART_COUNTRIES, pf_charts, pf_cover, pf_find, pf_follow, pf_heard,
     PF_ID, pf_play, pf_podcast_page, pf_podcasts, pf_recent, pf_session, pf_unfollow, PfError, sign_in_everywhere)
 from .music_player import music
 from .system import note_active, tailscale_info, time_synced
@@ -159,6 +159,11 @@ class Handler(BaseHTTPRequestHandler):
             return self.nd_proxy()
         if self.path == "/music/session":
             return self.send(200, json.dumps(nd_session()).encode())
+        if self.path == "/music/playlists":  # those one can add songs to
+            try:
+                return self.send(200, json.dumps(nd_playlists()).encode())
+            except NavidromeError as e:
+                return self.send(503, json.dumps({"error": str(e)}).encode())
         if self.path == "/abs/session":
             s = abs_session()
             if s.get("error") == "abs_unreachable" and offline.offline_ready("abs"):
@@ -179,6 +184,12 @@ class Handler(BaseHTTPRequestHandler):
             body = json.dumps(progress).encode()
             offline.remember("abs", "/progress", "application/json", body)
             return self.send(200, body)
+        if self.path.startswith("/abs/bookmarks?"):
+            item_id = urllib.parse.parse_qs(urllib.parse.urlsplit(self.path).query).get("id", [""])[0]
+            try:
+                return self.send(200, json.dumps(abs_bookmarks(item_id)).encode())
+            except (AbsError, LookupError) as e:
+                return self.send(503, json.dumps({"error": str(e)}).encode())
         if self.path.startswith("/abs/"):
             return self.abs_proxy()
         if self.path.startswith("/pf/"):
@@ -471,6 +482,26 @@ class Handler(BaseHTTPRequestHandler):
             except NavidromeError as e:
                 return self.send(503, json.dumps({"error": str(e)}).encode())
             return self.send(200, b"{}")
+        if self.path == "/music/playlist":  # songs into a new playlist or one there, one off it, or all of it gone
+            what, pid, songs, index = body.get("do"), body.get("id"), body.get("songs"), body.get("index")
+            nd_id = lambda x: isinstance(x, str) and re.fullmatch(r"[\w-]{1,100}", x, re.ASCII)
+            name = str(body.get("name") or "").encode("utf-8", "ignore").decode().strip()[:200]
+            if not (what == "create" and name or what in ("add", "remove", "delete") and nd_id(pid)) \
+                    or what in ("create", "add") and not (isinstance(songs, list) and 0 < len(songs) <= 5000 and all(map(nd_id, songs))) \
+                    or what == "remove" and not (type(index) is int and index >= 0 and nd_id(body.get("song"))):
+                return self.send(400, b"{}")
+            try:
+                if what == "create":
+                    nd_playlist_add(songs, name=name)
+                elif what == "add":
+                    nd_playlist_add(songs, pid)
+                elif what == "delete":
+                    nd("deletePlaylist", id=pid)
+                elif not nd_playlist_remove(pid, index, body["song"]):
+                    return self.send(409, b"{}")
+            except NavidromeError as e:
+                return self.send(503, json.dumps({"error": str(e)}).encode())
+            return self.send(200, b"{}")
         if self.path == "/music/play" and "radio" in body:
             try:
                 music.play([nd_station(str(body["radio"]))])
@@ -565,6 +596,16 @@ class Handler(BaseHTTPRequestHandler):
             try:
                 absj(f"/api/me/progress/{body['id']}", "PATCH",
                      {"isFinished": True} if done else {"isFinished": False, "currentTime": 0, "progress": 0})
+            except (AbsError, LookupError) as e:
+                return self.send(502, json.dumps({"error": str(e)}).encode())
+            return self.send(200, b"{}")
+        if self.path == "/abs/bookmark":
+            at, title = body.get("time"), str(body.get("title") or "").strip()[:300]
+            if not re.fullmatch(r"[\w-]+", str(body.get("id", "")), re.ASCII) or type(at) not in (int, float) \
+                    or not 0 <= at < 1e7 or body.get("on") and not title:
+                return self.send(400, b"{}")
+            try:
+                abs_bookmark(body["id"], at, title, bool(body.get("on")))
             except (AbsError, LookupError) as e:
                 return self.send(502, json.dumps({"error": str(e)}).encode())
             return self.send(200, b"{}")

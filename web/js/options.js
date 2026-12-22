@@ -99,6 +99,17 @@ function openOptions(el) {
     items.push({ label: t("playNext"), run: () => musicQueue(queueable, true) });
     items.push({ label: t("addToQueue"), run: () => musicQueue(queueable, false) });
   }
+  const listable = queueable ?? (music?.kind === "song" ? music : null); // the song in the bar or the queue too
+  if (listable) items.push({ label: t("addToPlaylist"), run: () => playlistChoose(el, listable) });
+  if (current.name === "playlist" && el?.dataset.action === "mtrack" && pagePlaylist && isOwnPlaylist(pagePlaylist.id)) {
+    const index = Number(el.dataset.i), { id } = pagePlaylist, off = pageSongs[index];
+    items.push({ label: t("playlistRemove"), run: () => playlistRemove(id, index, off) });
+  }
+  if (it?.kind === "playlist" && isOwnPlaylist(it.id)) items.push({ label: t("playlistDelete"), run: () => playlistDelete(el, it) });
+  if (el?.dataset.action === "bmark" && pageBook?.marks[Number(el.dataset.i)]) {
+    const { id } = pageBook, mark = pageBook.marks[Number(el.dataset.i)];
+    items.push({ label: t("bookmarkRemove"), run: () => bookmarkRemove(id, mark) });
+  }
   if (el?.dataset.action === "bt" && el.dataset.paired === "1" && el.dataset.audio === "1") items.push({ label: t("btForget"), run: () => btAction(el.dataset.mac, "remove", el.dataset.name) });
   // taking it off its row last of what fits it, not first and chosen: for Continue Watching it forgets the position on
   // the server, and an OK pressed once more out of habit after the hold would have done that
@@ -132,6 +143,8 @@ function showOptions(el, title, items, at = 0) {
 
 function showOption() {
   options.querySelectorAll(".opt").forEach((o, i) => o.classList.toggle("sel", i === optionAt));
+  options.querySelector(".opt.sel")?.scrollIntoView({ block: "nearest" }); // more playlists than fit
+  if (!optionAt) options.firstElementChild.scrollTop = 0; // its heading too
   optionItems[optionAt]?.preview?.(); // the effects: shown beside it as each is reached
 }
 
