@@ -3471,6 +3471,21 @@ class UiMusicTest(UiBase):
         self.b.wait_js("document.querySelectorAll('.grid .card').length === 1", msg="gone")
         self.assertEqual(self.nd.playlists, before)
 
+    def test_a_playlist_filled_in_part_takes_only_the_rest(self):
+        self.b.js("""window.sentLists = []; window.realFetch = window.fetch;
+            window.fetch = (u, o) => { if (u !== '/music/playlist') return realFetch(u, o);
+              const s = JSON.parse(o.body).songs; sentLists.push(s);
+              return Promise.resolve(sentLists.length === 1 ? new Response('{"error":"nd_unreachable","added":2}', { status: 503 }) : new Response('{}')); }""")
+        self.addCleanup(lambda: self.b.js("window.fetch = window.realFetch"))
+        add = "playlistAdd({ kind: 'album', id: 'al1' }, { do: 'add', id: 'pl1' }, 'Road Trip')"
+        self.b.js(add)
+        self.b.wait_js("$('#toast').textContent.startsWith('2 of 3 songs added')", msg="how many")
+        self.b.js(add)
+        self.b.wait_js("$('#toast').textContent === 'Added to “Road Trip”'", msg="the rest")
+        self.b.js(add)
+        self.b.wait_js("sentLists.length === 3", msg="once more, on purpose")
+        self.assertEqual(self.b.js("sentLists"), [["s1", "s2", "s3"], ["s3"], ["s1", "s2", "s3"]])
+
     def test_play_next_from_the_options(self):
         songs = self.backend.request("/nd/getAlbum?id=al1")[1]["album"]["song"]
         self.backend.request("/music/play", {"songs": songs, "start": 0})

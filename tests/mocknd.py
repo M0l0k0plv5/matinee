@@ -34,6 +34,8 @@ class MockNavidrome:
         self.no_picture = set()  # cover ids without a picture of their own: Navidrome's placeholder
         self.stream_cut = 0   # the next song breaks off at this place of its file, and the server goes away
         self.break_after_change = self.keep_open = False
+        self.fail_changes = set()  # the playlist changes refused, counted from 1 as they come from now on
+        self.changes = 0
         self.port = 0
         artists = [{"id": "ar1", "name": "Alpha Band"}, {"id": "ar2", "name": "Beta Singer"}]
         self.albums = [{"id": "al1", "name": "First Album", "artist": "Alpha Band", "artistId": "ar1", "year": 2020},
@@ -140,6 +142,9 @@ class MockNdHandler(BaseHTTPRequestHandler):
             return self.reply({"playlist": p}) if p else self.reply(error=(70, "not found"))
         if method in ("createPlaylist", "updatePlaylist", "deletePlaylist"):
             many = urllib.parse.parse_qs(u.query)
+            m.changes += 1
+            if m.changes in m.fail_changes:
+                return self.reply(error=(0, "database is locked"))
             p = next((p for p in m.playlists if p["id"] == q.get("playlistId", q.get("id"))), None)
             if method == "createPlaylist":
                 p = {"id": f"new{len(m.playlists)}", "name": q["name"], "owner": q["u"], "entry": []}

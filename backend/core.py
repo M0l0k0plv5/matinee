@@ -425,6 +425,13 @@ def write_private(path, text):
         except OSError:
             pass
         raise
+    keep_bak(path)
+    os.replace(tmp, path)
+    sync_dir(path.parent)
+
+
+def keep_bak(path):
+    """The version there is of a file of KEEP_BAK, as <name>.bak, before another takes its place."""
     if path in KEEP_BAK and path.exists():
         try:
             # only one that can be read is worth keeping, and never one with a password (older setups)
@@ -436,15 +443,40 @@ def write_private(path, text):
             os.replace(bak_tmp, path.with_name(path.name + ".bak"))
         except (OSError, ValueError):
             pass
-    os.replace(tmp, path)
+
+
+def sync_dir(folder):
     try:  # the rename itself on the disk too
-        dfd = os.open(path.parent, os.O_RDONLY)
+        dfd = os.open(folder, os.O_RDONLY)
         try:
             os.fsync(dfd)
         finally:
             os.close(dfd)
     except OSError:
         pass
+
+
+def write_together(texts):
+    """Files that belong together ({path: its text, or None for no file}), such as a server and the sign-in for it:
+    all written aside first, so a disk full on the way (an OSError) leaves every one as it was."""
+    staged = {}
+    try:
+        for path, text in texts.items():
+            if text is not None:
+                staged[path] = path.with_name(path.name + ".taking")
+                write_private(staged[path], text)
+    except OSError:
+        for aside in staged.values():
+            aside.unlink(missing_ok=True)
+        raise
+    for path in texts:
+        if path in staged:
+            keep_bak(path)
+            os.replace(staged[path], path)
+        else:
+            path.unlink(missing_ok=True)
+    for folder in {path.parent for path in texts}:
+        sync_dir(folder)
 
 
 def forget_kept():

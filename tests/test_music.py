@@ -357,6 +357,21 @@ class MusicExtrasTest(unittest.TestCase):
                     {"do": "remove", "id": "pl1", "index": -1, "song": "s1"}, {"do": "delete"}, {"do": "other", "id": "pl1"}):
             self.assertEqual(post(**bad), 400, bad)
 
+    def test_a_long_list_that_fails_on_the_way(self):
+        """More songs than one request takes: how many went in is told, and a new playlist does not stay half filled."""
+        songs = ["s1"] * 100 + ["s2"] * 100 + ["s3"] * 50
+        self.nd.fail_changes = {3}
+        self.assertEqual(self.b.request("/music/playlist", {"do": "add", "id": "pl1", "songs": songs}),
+                         (503, {"error": "nd_unreachable", "added": 200}))
+        self.assertEqual(self.b.request("/music/playlist", {"do": "add", "id": "pl1", "songs": songs[200:]})[0], 200)
+        self.assertEqual([x["id"] for x in self.nd.playlists[0]["entry"]], ["s2", "s7"] + songs, "each once")
+        self.nd.changes, self.nd.fail_changes = 0, {2}  # made, then the second hundred refused
+        create = {"do": "create", "name": "Mix", "songs": songs}
+        self.assertEqual(self.b.request("/music/playlist", create), (503, {"error": "nd_unreachable"}))
+        self.assertEqual([p["name"] for p in self.nd.playlists], ["Road Trip"], "taken off again")
+        self.nd.changes, self.nd.fail_changes = 0, {2, 3}  # and taking it off refused too
+        self.assertEqual(self.b.request("/music/playlist", create), (503, {"error": "nd_unreachable"}))
+
     def test_a_playlist_change_is_never_made_twice(self):
         """The connection breaks after Navidrome made the change: not sent again, which would take off another song."""
         self.nd.keep_open = True

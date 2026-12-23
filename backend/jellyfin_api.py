@@ -18,7 +18,8 @@ from contextlib import contextmanager
 
 from . import core
 from .core import (conf, CONF_FILE, device_name, EARLY_FILE, file_lock, GZIP, HIDDEN_FILE, PENDING_FILE, read_conf,
-    RETRY_MAX, save_state, state, STATE_FILE, SYNC_FILE, TRACKS_FILE, TV_FILE, unzipped, VERSION, write_private)
+    RETRY_MAX, save_state, state, STATE_FILE, SYNC_FILE, TRACKS_FILE, TV_FILE, unzipped, VERSION, write_private,
+    write_together)
 
 
 def auth_header():
@@ -167,14 +168,14 @@ def authenticate(password):
 
 
 @contextmanager
-def conf_changing():
+def conf_changing(along=None):
     """with conf_changing() as c: … — config.json as it is now (its copy from before if it cannot be read), changed
     in the block and written back, one writer at a time: the sync writes it too (Sync.once takes the same lock, after
-    its own; nothing here may wait for the sync's)."""
+    its own; nothing here may wait for the sync's). along: files that change with it or not at all (write_together)."""
     with file_lock(CONF_FILE):
         c = read_conf()
         yield c
-        write_private(CONF_FILE, json.dumps(c, indent=2) + "\n")
+        write_together({**(along or {}), CONF_FILE: json.dumps(c, indent=2) + "\n"})
 
 
 def forget_person():
@@ -412,11 +413,10 @@ def setup_jellyfin(body):
     with login_lock:
         before = (core.SERVER, jellyfin, conf.get("username"), state.get("token"), state.get("user_id"))
         # kept first, then in use: a disk full (507) leaves Matinee with the server it has, not the new one in memory
-        # only (or its token kept for the server before)
-        with conf_changing() as c:
+        # only, and never one's token beside the other's address
+        with conf_changing({STATE_FILE: json.dumps({**state, "token": token, "user_id": user_id})}) as c:
             c.update(server=url, username=user)
             c.pop("password", None)
-        write_private(STATE_FILE, json.dumps({**state, "token": token, "user_id": user_id}))
         core.SERVER, jellyfin = url, pool
         conf.update(server=url, username=user)
         state.update(token=token, user_id=user_id)

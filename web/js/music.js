@@ -630,7 +630,9 @@ async function loadOwnPlaylists() {
   return Array.isArray(lists);
 }
 const isOwnPlaylist = (id) => ownPlaylists.some((p) => p.id === id);
-const postPlaylist = (what) => fetch("/music/playlist", { method: "POST", headers: JSON_HEADERS, body: JSON.stringify(what) }).then((r) => r.ok).catch(() => false);
+const sendPlaylist = (what) => fetch("/music/playlist", { method: "POST", headers: JSON_HEADERS, body: JSON.stringify(what) }).catch(() => null);
+const postPlaylist = async (what) => !!(await sendPlaylist(what))?.ok;
+let playlistHalf = null; // songs that went into a playlist only in part: { id, songs, done }, the same again sends the rest
 async function playlistChoose(el, x) {
   const gen = renderGen, there = await loadOwnPlaylists();
   if (gen !== renderGen || !options.hidden) return; // another page or menu meanwhile: not over that
@@ -644,8 +646,16 @@ async function playlistAdd(x, to, name) {
   let songs;
   try { songs = await songsOf(x); } catch (e) { return toast(e.message, 5000); }
   if (!songs.length) return toast(t("nothingFound"), 4000);
-  const ok = await postPlaylist({ ...to, songs: songs.map((s) => s.id) });
-  toast(ok ? t("playlistAdded", { name }) : t("saveFailed"), ok ? 2500 : 4000);
+  const ids = songs.map((s) => s.id), all = ids.join();
+  const before = to.do === "add" && playlistHalf?.id === to.id && playlistHalf.songs === all ? playlistHalf.done : 0;
+  const r = await sendPlaylist({ ...to, songs: ids.slice(before) });
+  if (r?.ok) {
+    playlistHalf = null;
+    return toast(t("playlistAdded", { name }), 2500);
+  }
+  const done = before + ((await r?.json().catch(() => null))?.added ?? 0);
+  if (to.do === "add") playlistHalf = done ? { id: to.id, songs: all, done } : null;
+  toast(done ? t("playlistPart", { n: done, total: ids.length }) : t("saveFailed"), done ? 6000 : 4000);
 }
 function playlistNamed({ from, name }) { // Done on the letter grid
   const called = (name ?? "").trim();

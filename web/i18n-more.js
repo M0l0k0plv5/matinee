@@ -193,6 +193,7 @@ Object.assign(STRINGS, {
     playlistNameHint: "Un nom pour la playlist",
     nameLetters: "éèêàçô", // on the letter grid for a name, besides a to z
     playlistAdded: "Ajouté à « {name} »",
+    playlistPart: "{n} titres sur {total} ajoutés. Ajoutez-les à nouveau pour le reste",
     playlistRemove: "Retirer de la playlist",
     playlistRemoved: "Retiré : {name}",
     playlistDelete: "Supprimer la playlist",
@@ -1079,6 +1080,7 @@ Object.assign(STRINGS, {
     playlistNameHint: "Un nombre para la lista",
     nameLetters: "áéíóúñ", // on the letter grid for a name, besides a to z
     playlistAdded: "Añadido a «{name}»",
+    playlistPart: "{n} de {total} canciones añadidas. Vuelve a añadirlas para el resto",
     playlistRemove: "Quitar de la lista",
     playlistRemoved: "Quitado: {name}",
     playlistDelete: "Eliminar la lista",
@@ -1965,6 +1967,7 @@ Object.assign(STRINGS, {
     playlistNameHint: "Een naam voor de afspeellijst",
     nameLetters: "éèëïöü", // on the letter grid for a name, besides a to z
     playlistAdded: "Toegevoegd aan ‘{name}’",
+    playlistPart: "{n} van {total} nummers toegevoegd. Voeg ze opnieuw toe voor de rest",
     playlistRemove: "Uit de afspeellijst verwijderen",
     playlistRemoved: "Verwijderd: {name}",
     playlistDelete: "Afspeellijst verwijderen",

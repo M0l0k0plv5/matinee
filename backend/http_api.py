@@ -484,7 +484,7 @@ class Handler(BaseHTTPRequestHandler):
             return self.send(200, b"{}")
         if self.path == "/music/playlist":  # songs into a new playlist or one there, one off it, or all of it gone
             what, pid, songs, index = body.get("do"), body.get("id"), body.get("songs"), body.get("index")
-            nd_id = lambda x: isinstance(x, str) and re.fullmatch(r"[\w-]{1,100}", x, re.ASCII)
+            nd_id = lambda x: isinstance(x, str) and PF_ID.fullmatch(x)
             name = str(body.get("name") or "").encode("utf-8", "ignore").decode().strip()[:200]
             if not (what == "create" and name or what in ("add", "remove", "delete") and nd_id(pid)) \
                     or what in ("create", "add") and not (isinstance(songs, list) and 0 < len(songs) <= 5000 and all(map(nd_id, songs))) \
@@ -500,7 +500,7 @@ class Handler(BaseHTTPRequestHandler):
                 elif not nd_playlist_remove(pid, index, body["song"]):
                     return self.send(409, b"{}")
             except NavidromeError as e:
-                return self.send(503, json.dumps({"error": str(e)}).encode())
+                return self.send(503, json.dumps({"error": str(e), **({"added": e.added} if what == "add" else {})}).encode())
             return self.send(200, b"{}")
         if self.path == "/music/play" and "radio" in body:
             try:

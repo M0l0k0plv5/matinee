@@ -193,6 +193,7 @@ const STRINGS = {
     playlistNameHint: "A name for the playlist",
     nameLetters: "éèöüäñ", // on the letter grid for a name, besides a to z
     playlistAdded: "Added to “{name}”",
+    playlistPart: "{n} of {total} songs added. Add them again for the rest",
     playlistRemove: "Remove from Playlist",
     playlistRemoved: "Removed: {name}",
     playlistDelete: "Delete Playlist",
@@ -1078,6 +1079,7 @@ const STRINGS = {
     playlistNameHint: "Ein Name für die Playlist",
     nameLetters: "äöüßéè", // on the letter grid for a name, besides a to z
     playlistAdded: "Zu „{name}“ hinzugefügt",
+    playlistPart: "{n} von {total} Liedern hinzugefügt. Für den Rest noch einmal hinzufügen",
     playlistRemove: "Aus der Playlist entfernen",
     playlistRemoved: "Entfernt: {name}",
     playlistDelete: "Playlist löschen",

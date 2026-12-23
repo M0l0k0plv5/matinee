@@ -46,6 +46,7 @@ nd_creds = {}
 
 class NavidromeError(Exception):
     """The message is an error code the UI translates: nd_login_required, nd_auth_rejected, nd_unreachable."""
+    added = 0  # songs a playlist had taken before it failed (nd_playlist_add)
 
 
 
@@ -135,16 +136,24 @@ def nd_playlists():
 
 
 def nd_playlist_add(songs, playlist_id=None, name=None):
-    """Songs (their ids) at the end of a playlist, or in a new one of this name."""
+    """Songs (their ids) at the end of a playlist, or in a new one of this name. The NavidromeError of one that fails
+    on the way says how many the playlist there has taken (added): the rest alone is sent again."""
     if playlist_id is None:
         playlist_id = nd("createPlaylist", name=name, songId=songs[:PLAYLIST_STEP])["playlist"]["id"]
         try:
             return nd_playlist_add(songs[PLAYLIST_STEP:], playlist_id)
         except NavidromeError:  # not half a playlist: it is said to have failed, and made again
-            nd("deletePlaylist", id=playlist_id)
+            try:
+                nd("deletePlaylist", id=playlist_id)
+            except NavidromeError as e:  # it stays, half filled; what is told is why it failed, not this
+                log_net(f"Playlist left half filled: {e}", e)
             raise
     for i in range(0, len(songs), PLAYLIST_STEP):
-        nd("updatePlaylist", playlistId=playlist_id, songIdToAdd=songs[i:i + PLAYLIST_STEP])
+        try:
+            nd("updatePlaylist", playlistId=playlist_id, songIdToAdd=songs[i:i + PLAYLIST_STEP])
+        except NavidromeError as e:
+            e.added = i
+            raise
 
 
 def nd_playlist_remove(playlist_id, index, song_id):
@@ -713,11 +722,8 @@ def trying(server_url, settings):
 def take_service(name, settings, secret_file, kept):
     """A service that has taken the sign-in: its file, the client and config.json, all at once."""
     with configure_lock:
-        if kept is None:
-            secret_file.unlink(missing_ok=True)
-        else:
-            write_private(secret_file, json.dumps(kept))
-        with conf_changing() as c:
+        # both files or neither: the sign-in for one server is never kept beside the other's address
+        with conf_changing({secret_file: None if kept is None else json.dumps(kept)}) as c:
             c[name] = settings
         use_service(name, settings)  # in use once kept: a disk full (507) leaves the one there was
         conf[name] = settings

@@ -1895,6 +1895,54 @@ print(json.dumps({"raised": raised, "staged": len(written),
                   "left": sorted(f.name for d in dirs for f in d.iterdir() if f.name.endswith((".taking", ".tmp")))}))
 """
 
+# Another server set up with the disk full at the second of its two files (the address, the sign-in for it).
+SERVERS_PROBE = PROBE_HEAD + r"""
+from backend import core, jellyfin_api, services
+
+core.CONF_DIR.mkdir(parents=True, exist_ok=True)
+signin = {n: json.dumps({"kept": n}) for n in services.SERVICE_FILES}
+mine = {core.CONF_FILE: json.dumps({"server": "http://old", "username": "me", **{n: {"server": "http://old"} for n in signin}}),
+        core.STATE_FILE: json.dumps({"device_id": "d", "token": "old", "user_id": "u"}),
+        **{services.SERVICE_FILES[n]: text for n, text in signin.items()}}
+for path, text in mine.items():
+    path.write_text(text)
+core.state.update(json.loads(mine[core.STATE_FILE]))
+class NewServer:
+    def __init__(self, url):
+        pass
+    def request(self, *a, **k):
+        return type("R", (), {"status": 200, "body": b'{"AccessToken": "new", "User": {"Id": "u"}}'})
+jellyfin_api.Pool = NewServer
+real, room = core.write_private, [0]
+def full(path, text):
+    if not room[0]:
+        raise OSError(28, "No space left on device")
+    room[0] -= 1
+    real(path, text)
+core.write_private = full
+setups = {n: lambda n=n: services.take_service(n, {"server": "http://new"}, services.SERVICE_FILES[n], {"kept": "new"}) for n in signin}
+setups["none"] = lambda: services.take_service("podfetch", {"server": "http://new"}, services.SERVICE_FILES["podfetch"], None)
+setups["jellyfin"] = lambda: jellyfin_api.setup_jellyfin({"server": "http://new", "username": "me", "password": "p"})
+out = {}
+for name, setup in setups.items():
+    room[0] = 0 if name == "none" else 1
+    try:
+        setup()
+        raised = None
+    except OSError as e:
+        raised = e.errno
+    out[name] = [raised, room[0], all(p.read_text() == text for p, text in mine.items())]
+left = sorted(f.name for f in core.CONF_DIR.iterdir() if f.name.endswith((".taking", ".tmp")))
+room[0] = 99
+setups["navidrome"]()
+setups["none"]()
+now = json.loads(core.CONF_FILE.read_text())
+print(json.dumps({"out": out, "left": left, "server": now["navidrome"]["server"],
+                  "signin": json.loads(services.SERVICE_FILES["navidrome"].read_text()),
+                  "podfetch": services.SERVICE_FILES["podfetch"].exists(),
+                  "bak": core.CONF_FILE.with_name("config.json.bak").exists()}))
+"""
+
 # A title whose similar ones Jellyfin keeps failing for, among others it answers for.
 SIMILAR_PROBE = PROBE_HEAD + r"""
 from backend import core, library
@@ -1997,6 +2045,16 @@ class CoreReviewTest(unittest.TestCase):
         self.assertTrue(out["unchanged"], "settings, sign-in, lists and what was synced: all this account's still")
         self.assertFalse(out["tv"], "nothing of the other account in place")
         self.assertEqual(out["left"], [], "and nothing of it left aside")
+
+    def test_another_server_and_its_sign_in_are_kept_together_or_not_at_all(self):
+        out, _ = self.probe(SERVERS_PROBE)
+        for name, got in out["out"].items():
+            self.assertEqual(got, [28, 0, True], f"{name}: refused, and both files as they were")
+        self.assertEqual(sorted(out["out"]), ["audiobookshelf", "jellyfin", "navidrome", "none", "podfetch"])
+        self.assertEqual(out["left"], [], "nothing left aside")
+        self.assertEqual((out["server"], out["signin"]), ("http://new", {"kept": "new"}), "with room: both new")
+        self.assertFalse(out["podfetch"], "one without sign-in keeps none")
+        self.assertTrue(out["bak"], "and config.json's copy from before")
 
     def test_a_title_that_keeps_failing_does_not_hold_up_the_rest(self):
         out, err = self.probe(SIMILAR_PROBE)

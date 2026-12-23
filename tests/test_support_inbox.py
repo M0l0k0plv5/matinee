@@ -64,6 +64,11 @@ class InboxAbuseTest(unittest.TestCase):
         self.assertEqual([c.getresponse().status for c in held], [408] * 4)
         self.assertEqual(self.post("/ACD347", GZ), 200, "the places free again")
 
+    def test_a_length_that_is_no_number_is_answered(self):
+        self.start()
+        for length in ("abc", "-1", "\u00b2"):  # "²" counts as a digit, but int() does not take it
+            self.assertEqual(self.post("/ACD347", b"", {"Content-Length": length}), 400, length)
+
     def test_many_addresses_lock_nobody_out(self):
         self.start()
         for n in range(4100):  # more than it remembers, as from an IPv6 network

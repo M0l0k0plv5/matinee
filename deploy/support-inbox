@@ -54,7 +54,7 @@ class Inbox(BaseHTTPRequestHandler):
         raw_len = (self.headers.get("Content-Length") or "").strip()
         if not m:
             return self.answer(404, "not found")
-        if not raw_len.isdigit():
+        if not (raw_len.isascii() and raw_len.isdigit()):  # "²" is a digit too, but no number
             return self.answer(400, "bad length")
         size = int(raw_len)
         if not size:
