@@ -132,6 +132,17 @@ class UiBase(unittest.TestCase):
     def focus_text(self):
         return self.b.js("document.activeElement.textContent.trim()")
 
+    def at_rest(self):
+        """Until nothing on the page moves any more, seen twice, two frames apart (a glide over may start another): a
+        pause of a set length is too short on a busy machine, and a place measured on the way is not where it ends."""
+        wait_for(lambda: self.b.js("""(async () => {
+            const rest = () => document.getAnimations().every((a) => a.playState !== 'running' || a.effect.getTiming().iterations === Infinity);
+            const frames = () => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+            await frames();
+            if (!rest()) return false;
+            await frames();
+            return rest(); })()"""), msg="the page at rest")
+
     def texts(self, selector):
         if selector.startswith("#options"):  # opened by a key: a moment later on a busy machine
             try:
@@ -235,7 +246,7 @@ class UiTest(UiBase):
 
     def test_no_empty_space_below_the_last_row(self):
         self.list_row()
-        time.sleep(0.6)
+        self.at_rest()
         gap = self.b.js("$('.home .rows').getBoundingClientRect().bottom - [...document.querySelectorAll('.home .row')].pop().getBoundingClientRect().bottom")
         self.assertLess(gap, 80, "the last row ends at the bottom, it is not moved up to the top")
         self.assertGreaterEqual(gap, 0, "and all of it is on the screen, its titles too")
@@ -286,6 +297,7 @@ class UiTest(UiBase):
             self.assertLessEqual(gone[0], gone[1], "faded out above the bar")
             self.b.js("focusEl($('[data-k=low-0]'), false)")
             time.sleep(0.5)
+            self.at_rest()
             row, bar = self.b.js("[$('.rows-track').lastElementChild, $('#nowbar')].map((e) => e.getBoundingClientRect())"
                                  ".map((r) => [r.top, r.bottom])")
             self.assertLessEqual(row[1], bar[0], "the last row above the bar")
@@ -381,7 +393,7 @@ class UiTest(UiBase):
             self.b.key("ArrowLeft", pause=0.1)
             if self.b.js(f"{strip}.slid") < moved:
                 break
-        time.sleep(0.6)
+        self.at_rest()
         self.assertLess(self.b.js(f"{strip}.slid"), moved, "back over the edge: a page back")
         right = self.b.js("document.activeElement.getBoundingClientRect().right")
         self.assertLessEqual(right, self.b.js("innerWidth"), "the tile in view")
@@ -445,7 +457,7 @@ class UiTest(UiBase):
         self.list_row()
         for _ in range(9):
             self.b.key("ArrowRight", pause=0.15)
-        time.sleep(0.6)  # the row's glide and the tile's lift
+        self.at_rest()  # the row's glide and the tile's lift
         where = "[getComputedStyle(document.activeElement.closest('.strip')).transform, Math.round(document.activeElement.getBoundingClientRect().left)]"
         before = self.b.js(where)
         self.b.key("Enter")
@@ -456,7 +468,7 @@ class UiTest(UiBase):
             return i.complete && r.width && r.right > 0 && r.left < innerWidth && r.bottom > 0 && r.top < innerHeight; })
             .filter(i => parseFloat(getComputedStyle(i).opacity) < 0.99).length""")
         self.assertEqual(faded, 0, "pictures it had already are there at once")
-        time.sleep(0.6)
+        self.at_rest()
         self.assertEqual(self.b.js(where), before, "the row as far as it was, the tile at the same place")
 
     def test_backspace_also_goes_back(self):
@@ -945,8 +957,7 @@ class UiTest(UiBase):
           const r = c.getBoundingClientRect(); return r.top < 0 && r.bottom > 0; }).length"""
         for step in range(4):
             self.b.key("ArrowDown", pause=0.1)
-            time.sleep(0.6)  # the page has slid into place
-            self.b.wait_js("document.getAnimations().every((a) => a.playState !== 'running' || a.effect.getTiming().iterations === Infinity)", msg="at rest")
+            self.at_rest()  # the page has slid into place
             self.assertEqual(self.b.js(cut), 0, f"step {step + 1}: no row's names cut in half by the top edge")
         top = self.b.js("document.activeElement.getBoundingClientRect().top")
         self.assertGreater(top, 0, "the focused row in view")
@@ -1145,7 +1156,7 @@ class UiTest(UiBase):
         self.list_row()
         for _ in range(12):
             self.b.key("ArrowRight", pause=0.1)
-        time.sleep(0.6)  # the row has slid into place
+        self.at_rest()  # the row has slid into place
         gap_right = self.b.js("innerWidth - document.activeElement.querySelector('.art').getBoundingClientRect().right")
         pad = self.b.js("parseFloat(getComputedStyle(document.activeElement.closest('.strip')).paddingLeft)")
         self.assertGreater(gap_right, pad * 0.8, "same margin on the right as on the left")
@@ -1184,6 +1195,7 @@ class UiTest(UiBase):
         self.b.wait_js("document.querySelectorAll('.grid .card').length === 112", msg="whole library")
         self.b.js("focusEl(document.querySelector('.grid [data-k=m100]'), false)")
         time.sleep(0.6)
+        self.at_rest()
         top = "Math.round(document.activeElement.getBoundingClientRect().top)"
         before = self.b.js(top)
         self.b.key("Enter")
@@ -1191,6 +1203,7 @@ class UiTest(UiBase):
         self.b.key("Escape")
         self.b.wait_js("current.name === 'library' && document.activeElement.dataset.k === 'm100'", msg="back on movie 100")
         time.sleep(0.6)
+        self.at_rest()
         self.assertAlmostEqual(self.b.js(top), before, delta=2, msg="at the same height on the screen")
 
     def test_search_with_a_typo(self):
@@ -1619,12 +1632,12 @@ class UiTest(UiBase):
         for _ in range(12):  # down to the last line
             self.b.key("ArrowDown", pause=0.15)
         self.assertEqual(self.focus(), "part-podcasts", "the last one")
-        time.sleep(0.6)
+        self.at_rest()
         bottom = self.b.js("document.activeElement.getBoundingClientRect().bottom")
         self.assertLess(bottom, self.b.js("innerHeight"), "the last line is on the screen")
         for _ in range(12):
             self.b.key("ArrowUp", pause=0.15)
-        time.sleep(0.6)
+        self.at_rest()
         self.assertGreaterEqual(self.b.js("document.activeElement.getBoundingClientRect().top"), 0, "and the first one again")
 
     def test_busy_ring_within_the_edges(self):
@@ -2130,7 +2143,7 @@ class UiTest(UiBase):
         further than their ends); a click held is a click (the right click has the options)."""
         self.list_row()  # the movies added lately: more than fit
         self.b.js("document.activeElement.closest('.strip').id = 'longstrip'")
-        time.sleep(0.5)
+        self.at_rest()
         self.mouse("mouseMoved", "#longstrip > .f")
         for _ in range(5):
             self.mouse("mouseWheel", "#longstrip > .f", deltaX=20, deltaY=0)
@@ -2180,7 +2193,7 @@ class UiTest(UiBase):
         self.list_row()  # the movies added lately: more than fit
         self.b.js("document.activeElement.closest('.strip').id = 'longstrip'")
         self.assertGreater(self.b.js("stripEnds($('#longstrip')).max"), 0, "longer than the screen")
-        time.sleep(0.5)  # the page moved to it
+        self.at_rest()  # the page moved to it
         self.b.call("Input.dispatchMouseEvent", type="mouseMoved", x=5, y=5, button="none")
         self.mouse("mouseMoved", "#longstrip > .f")
         on = "(b) => getComputedStyle($(b)).display !== 'none'"
@@ -2190,6 +2203,7 @@ class UiTest(UiBase):
         self.click("#stripnext")
         self.assertGreater(self.b.js("$('#longstrip').slid"), 0, "turned")
         self.assertTrue(self.b.js("$('#longstrip').contains(document.activeElement)"), "the focus on it")
+        self.at_rest()
         self.assertEqual(self.b.js("getComputedStyle($('.rows-track')).transform"), page, "the page did not move")
         self.assertTrue(self.b.js(f"({on})('#stripprev')"), "now ‹ too")
         self.click("#stripprev")
@@ -3373,7 +3387,7 @@ class UiMusicTest(UiBase):
               return b.top < top - 1 && b.bottom > top + 1; }).map((r) => r.querySelector('h2').textContent); })()"""
         for _ in range(6):  # down to the last row, where the rows move only as far as the last one ends at the bottom
             self.b.key("ArrowDown")
-            time.sleep(0.6)  # the rows have slid into place
+            self.at_rest()  # the rows have slid into place
             self.assertEqual(self.b.js(cut), [], "no half titles of a row above under the top")
         self.assertEqual(self.b.js("document.activeElement.closest('.row').querySelector('h2').textContent"), "Random Albums")
 
@@ -3424,7 +3438,7 @@ class UiMusicTest(UiBase):
         self.open_music()
         for _ in range(8):
             self.b.key("ArrowDown", pause=0.15)
-        time.sleep(0.7)
+        self.at_rest()
         bottom = self.b.js("[...document.querySelectorAll('.music-home .row')].pop().getBoundingClientRect().bottom")
         self.assertLessEqual(bottom, self.b.js("innerHeight"), "the titles below the covers are not cut off")
         self.assertGreater(bottom, self.b.js("innerHeight") - 120, "and there is no empty space below")
@@ -3456,7 +3470,8 @@ class UiMusicTest(UiBase):
         made = self.nd.playlists[-1]
         self.assertEqual((made["name"], [x["id"] for x in made["entry"]]), ("My Mix", ["s7"]))
         self.b.js(f"navigate('playlist', {{id: '{made['id']}'}})")
-        self.b.wait_js("current.name === 'playlist' && $('[data-k=track-0]')", msg="its page")
+        # by its title: the album before it, still shown while this one loads, has a track-0 too
+        self.b.wait_js("$('.music-detail h1')?.textContent === 'My Mix' && $('[data-k=track-0]')", msg="its page")
         self.b.js("focusEl($('[data-k=track-0]'))")
         self.b.key("Enter", hold_ms=900)
         self.option("Remove from Playlist")

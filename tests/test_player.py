@@ -1388,6 +1388,7 @@ class PlayerFrameRateTest(PlayerBase):
 
 class PlayerNaturalScrollTest(PlayerBase):
     """A desktop that scrolls naturally (a trackpad swiped up sends the wheel down): up is louder all the same."""
+    speed = 1  # eight times faster, the film could be over before the key on a busy machine
     env = {"KINO_NATURAL_SCROLL": "1"}
 
     def test_swiped_up_is_louder(self):
