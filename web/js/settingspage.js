@@ -140,11 +140,11 @@ Object.assign(views, {
         `data-action="tvtoggle" data-id="${esc(c.id)}"`, t("ownChannelsHint"))).join("")) : ""}
       <h2 class="settings-part">${esc(t("svcAccount"))}</h2>${jfForm({ server: s.server, username: s.username }, s.jellyfinReady)}
       ${about([["Jellyfin", s.serverVersion]])}`,
-      // Navidrome, Audiobookshelf and Podfetch: set up here, while Matinee runs (server, user name, password or API key)
+      // Navidrome, Audiobookshelf and Podfetch: set up here, while Matinee runs (server, user name, password)
       navidrome: (ndS.configured ? part(partName("music"), choice("scrobble", t("scrobble"), [["on", t("scrobbleOn")], ["off", t("off")]], t("scrobbleHint"))) : "")
         + serviceForm("navidrome", s.navidrome, ndS, line),
       // then where their episodes or books are kept: on the server, or on this device too (backend/offline.py)
-      books: serviceForm("audiobookshelf", s.audiobookshelf && { server: s.audiobookshelf }, absS, line)
+      books: serviceForm("audiobookshelf", s.audiobookshelf, absS, line)
         + keptHere("bookstore", s.bookStore, "book", choice, line, part),
       podcasts: serviceForm("podfetch", s.podfetch, pfS, line) + keptHere("podstore", s.podStore, "pod", choice, line, part),
       everywhere: everywhereForm(line, s.server),

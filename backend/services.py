@@ -200,26 +200,139 @@ audiobookshelf = Pool(ABS_SERVER) if ABS_SERVER else None
 ABS_PATHS = re.compile(r"/api/(libraries|libraries/[\w-]+/(items|search)|items/[\w-]+(/cover)?|me/items-in-progress|authors/[\w-]+)", re.ASCII)
 BOOK_SPEEDS = (0.8, 1.0, 1.1, 1.25, 1.5, 1.75, 2.0)
 ABS_SYNC = float(os.environ.get("KINO_ABS_SYNC", "15"))  # seconds between two reports of where a book is
+# The sign-in as audiobookshelf.json keeps it: {"token"} for an API key (or the token without an end that servers
+# before 2.26 gave), {"token", "refresh"} for a user name and password: the token lasts an hour, and the refresh token
+# gets the next one, and with it the next refresh token (see abs_renew)
 abs_creds = {}
+abs_renew_lock = threading.Lock()  # one renewal at a time: each uses the refresh token up
+abs_refused = None  # the refresh token Audiobookshelf has refused: not asked about again with every request
+ABS_KEEP = 24 * 3600  # seconds after which an unused sign-in is renewed: the refresh token ends after 30 days
 
 
 class AbsError(Exception):
     """The message is an error code the UI translates: abs_login_required, abs_auth_rejected, abs_unreachable."""
 
 
+def abs_stored():
+    """What audiobookshelf.json holds, {} for none."""
+    try:
+        kept = json.loads(ABS_FILE.read_text())
+    except (OSError, ValueError):
+        return {}
+    return kept if isinstance(kept, dict) and kept.get("token") else {}
+
+
+def abs_use(creds):
+    global abs_creds
+    abs_creds = dict(creds)  # all at once: a request beside it never finds it empty in between
+
+
+def abs_tokens(body):
+    """The sign-in in Audiobookshelf's answer to /login and /auth/refresh: what to keep of it."""
+    try:
+        user = json.loads(body)["user"]
+        access, refresh, old = user.get("accessToken"), user.get("refreshToken"), user.get("token")
+    except (ValueError, KeyError, TypeError, AttributeError):  # no answer of Audiobookshelf's
+        raise AbsError("abs_unreachable") from None
+    if access and refresh and isinstance(access, str) and isinstance(refresh, str):
+        return {"token": access, "refresh": refresh}
+    if old and isinstance(old, str):  # before 2.26: one token, without an end
+        return {"token": old}
+    raise AbsError("abs_unreachable")
+
+
+def abs_login(user, password):
+    """Sign in to Audiobookshelf with a user name and password: the tokens to keep, never the password."""
+    pool = getattr(trial, "pool", None) or audiobookshelf
+    try:
+        r = pool.request("/login", "POST", json.dumps({"username": user, "password": password}).encode(),
+                         {"Content-Type": "application/json", "x-return-tokens": "true"})
+    except (OSError, http.client.HTTPException) as e:
+        raise AbsError("abs_unreachable") from e
+    if r.status in (401, 403):
+        raise AbsError("abs_auth_rejected")
+    if r.status >= 400:
+        raise AbsError("abs_unreachable")
+    return abs_tokens(r.body)
+
+
+def abs_renew(rejected):
+    """Another token in place of the one Audiobookshelf no longer takes: one another thread, or set-password, has got
+    meanwhile, else a new one for the refresh token. Whether there is one to try again with."""
+    global abs_refused
+    with abs_renew_lock:
+        if abs_creds.get("token") != rejected:
+            return True
+        pool, stored = audiobookshelf, abs_stored()
+        # "unsaved": the last renewal could not be written (disk full), so the file, still as it was then, is behind
+        kept = abs_creds if "unsaved" in abs_creds and abs_creds["unsaved"] == stored else stored
+        if kept.get("token") != rejected:  # a new one there, or none any more (abs_login_required)
+            abs_use(kept)
+            return True
+        if not kept.get("refresh") or not pool or kept["refresh"] == abs_refused:
+            return False
+        try:
+            r = pool.request("/auth/refresh", "POST", b"", {"x-refresh-token": kept["refresh"]})
+        except (OSError, http.client.HTTPException) as e:
+            raise AbsError("abs_unreachable") from e
+        if r.status in (400, 401, 403, 404):  # ended, or the server does not know it: a new sign-in is needed
+            abs_refused = kept["refresh"]
+            return False
+        if r.status >= 400:
+            raise AbsError("abs_unreachable")
+        new = abs_tokens(r.body)
+        with configure_lock:
+            if audiobookshelf is not pool or abs_stored() != stored:  # another sign-in meanwhile: that one counts
+                abs_use(abs_stored())
+                return True
+            try:
+                write_private(ABS_FILE, json.dumps(new))
+            except OSError as e:
+                print(f"Audiobookshelf's sign-in not saved: {e}", file=sys.stderr)
+                new["unsaved"] = stored
+            abs_use(new)
+        return True
+
+
+def abs_keep():
+    """Renew a sign-in not used for a day, so that it does not end while nobody listens to books; write one that could
+    not be written before."""
+    try:
+        with abs_renew_lock, configure_lock:
+            kept = abs_stored()
+            if "unsaved" in abs_creds and abs_creds["unsaved"] == kept:
+                new = {k: v for k, v in abs_creds.items() if k != "unsaved"}
+                write_private(ABS_FILE, json.dumps(new))
+                abs_use(new)
+                return
+            if not audiobookshelf or not kept.get("refresh") or abs(time.time() - ABS_FILE.stat().st_mtime) <= ABS_KEEP:
+                return
+            abs_use(kept)
+        abs_renew(kept["token"])
+    except (AbsError, OSError) as e:
+        print(f"Audiobookshelf's sign-in not renewed: {e}", file=sys.stderr)
+
+
+def abs_sign_out(server_url, creds):
+    """End a sign-in on Audiobookshelf; never mind if the server is not there. An API key stays: it is the user's."""
+    if server_url and creds.get("refresh"):
+        try:
+            Pool(server_url, timeout=5).request("/logout", "POST", b"", {"x-refresh-token": creds["refresh"]})
+        except (OSError, http.client.HTTPException):
+            pass
+
+
 def abs_request(path, method="GET", body=None, token=None):
-    """A request to Audiobookshelf with the API token in its header: (status, content type, body). A rejected
-    token is read again from the file once, set-password --audiobookshelf may have stored a new one."""
+    """A request to Audiobookshelf with the token in its header: (status, content type, body). One it no longer takes
+    is renewed (abs_renew)."""
     pool = getattr(trial, "pool", None) or audiobookshelf
     if not pool:
         raise AbsError("abs_not_configured")
-    for attempt in range(2):
-        if not token and not abs_creds.get("token"):
-            try:
-                abs_creds.update(json.loads(ABS_FILE.read_text()))
-            except (OSError, ValueError):
-                pass
+    for attempt in range(3):  # the one set-password has stored meanwhile may have ended as well
         key = token or abs_creds.get("token")
+        if not key:
+            abs_use(abs_stored())
+            key = abs_creds.get("token")
         if not key:
             raise AbsError("abs_login_required")
         headers = {"Authorization": f"Bearer {key}"}
@@ -230,8 +343,7 @@ def abs_request(path, method="GET", body=None, token=None):
             r = pool.request(path, method, data, headers)
         except (OSError, http.client.HTTPException) as e:  # also an answer broken off (IncompleteRead), no OSError
             raise AbsError("abs_unreachable") from e
-        if r.status == 401 and not token and attempt == 0:
-            abs_creds.clear()
+        if r.status == 401 and not token and attempt < 2 and abs_renew(key):
             continue
         if r.status == 401:
             raise AbsError("abs_auth_rejected")
@@ -251,17 +363,20 @@ def absj(path, method="GET", body=None, token=None):
         raise AbsError("abs_unreachable") from None
 
 
-def abs_try(token):
-    """Try an API token (Audiobookshelf: Settings → Users → API keys): what to keep of it."""
-    absj("/api/libraries", token=token)
-    return {"token": token}
+def abs_try(user, secret):
+    """Try a user name and password, or without a user name an API key (Audiobookshelf: Settings → Users → API keys):
+    what to keep of it."""
+    creds = abs_login(user, secret) if user else {"token": secret}
+    absj("/api/libraries", token=creds["token"])
+    return creds
 
 
-def abs_authenticate(token):
-    """Keep an API token (set-password --audiobookshelf) once it has been tried."""
-    write_private(ABS_FILE, json.dumps(abs_try(token)))
-    abs_creds.clear()
-    abs_creds["token"] = token
+def abs_authenticate(secret):
+    """Sign in to Audiobookshelf (set-password --audiobookshelf): the password of the user name in config.json, or an
+    API key if there is none."""
+    creds = abs_try(ABS.get("username"), secret)
+    write_private(ABS_FILE, json.dumps(creds))
+    abs_use(creds)
 
 
 def abs_bookmarks(item_id):
@@ -703,7 +818,7 @@ def use_service(name, settings):
         ABS = settings or {}
         ABS_SERVER = (ABS.get("server") or "").rstrip("/")
         audiobookshelf = Pool(ABS_SERVER) if ABS_SERVER else None
-        abs_creds.clear()
+        abs_use({})
 
 
 configure_lock = threading.Lock()  # a service's settings, its file and the client in use change together
@@ -730,13 +845,16 @@ def take_service(name, settings, secret_file, kept):
 
 
 def configure_service(body):
-    """{"service": "navidrome", "server", "username", "password"}, {"service": "audiobookshelf", "server", "key"},
-    {"service": "podfetch", "server", "username", "password"} (both left empty for a Podfetch without sign-in),
+    """{"service": "navidrome", "server", "username", "password"}, {"service": "audiobookshelf", "server",
+    "username", "password"} (an API key as "key", or as the password without a user name), {"service": "podfetch",
+    "server", "username", "password"} (both left empty for a Podfetch without sign-in),
     or {"service": …, "remove": true}. Raises ValueError with an error code the UI translates."""
     name = body.get("service") if isinstance(body, dict) else None
     if name not in SERVICE_FILES:
         raise ValueError("service_unknown")
     if body.get("remove"):
+        if name == "audiobookshelf":
+            abs_sign_out(ABS_SERVER, abs_stored())
         with configure_lock:
             with conf_changing() as c:
                 c.pop(name, None)
@@ -749,39 +867,20 @@ def configure_service(body):
     server_url = service_url(body.get("server"))
     if name == "podfetch":
         return configure_podfetch(server_url, body)
-    secret = str(body.get("password" if name == "navidrome" else "key") or "")
+    secret = str(body.get("password") or (body.get("key") if name == "audiobookshelf" else "") or "")
     if not secret or len(secret) > 4096:
         raise ValueError("service_missing_secret")
-    settings = {"server": server_url}
-    if name == "navidrome":
-        user = str(body.get("username") or "").strip()
-        if not user or len(user) > 200:
-            raise ValueError("service_missing_user")
-        settings["username"] = user
+    user = str(body.get("username") or "").strip()
+    if len(user) > 200 or not user and name == "navidrome":
+        raise ValueError("service_missing_user")
+    settings = {"server": server_url, **({"username": user} if user else {})}
     try:
         with trying(server_url, settings):  # what was there stays, signed in as before, until this has worked
-            kept = nd_try(secret) if name == "navidrome" else abs_try(secret)
+            kept = nd_try(secret) if name == "navidrome" else abs_try(user, secret)
     except Exception as e:  # also what is no answer of either (a 404 there, one that cannot be read)
         code = str(e) if isinstance(e, (NavidromeError, AbsError)) else ""
         raise ValueError("service_rejected" if code.endswith("auth_rejected") else "service_unreachable") from None
     take_service(name, settings, SERVICE_FILES[name], kept)
-
-
-def abs_login_token(server_url, user, password):
-    """Audiobookshelf's own token for a user name and password (its sign-in), kept as a typed API key would be: so a
-    second person signs in there with what they use everywhere, needing no API key made for them by an admin."""
-    req = urllib.request.Request(f"{server_url}/login", data=json.dumps({"username": user, "password": password}).encode(),
-                                 headers={"Content-Type": "application/json"})
-    try:
-        with urllib.request.urlopen(req, timeout=15) as r:
-            token = json.loads(read_within(r, 15))["user"]["token"]
-    except urllib.error.HTTPError as e:
-        raise ValueError("service_rejected" if e.code in (401, 403) else "service_unreachable") from None
-    except (OSError, ValueError, KeyError, TypeError, http.client.HTTPException):  # also no HTTP there
-        raise ValueError("service_unreachable") from None
-    if not isinstance(token, str) or not token:
-        raise ValueError("service_unreachable")
-    return token
 
 
 # Where Navidrome, Audiobookshelf and Podfetch usually listen, and what only each of them answers there: so Sign In
@@ -856,7 +955,7 @@ def sign_in_everywhere(body):
     attempt("navidrome", ND.get("server"), lambda url: configure_service(
         {"service": "navidrome", "server": url, "username": user, "password": password}))
     attempt("audiobookshelf", ABS_SERVER, lambda url: configure_service(
-        {"service": "audiobookshelf", "server": url, "key": abs_login_token(url, user, password)}))
+        {"service": "audiobookshelf", "server": url, "username": user, "password": password}))
     attempt("podfetch", PF.get("server"), lambda url: configure_service(
         {"service": "podfetch", "server": url, "username": user, "password": password}))
     attempt("jellyfin", jellyfin_url, lambda url: setup_jellyfin({"server": url, "username": user, "password": password}))
@@ -886,7 +985,8 @@ def configure_podfetch(server_url, body):
 def abs_book(item_id, at=None):
     """A book as an entry of the music player's queue: Audiobookshelf opens a listening session for it, its files
     become one (mpv's edl, so its chapters can be reached across them), and it starts where it was left
-    (or at "at", e.g. a chapter). The address carries the token: mpv only ever gets it over IPC."""
+    (or at "at", e.g. a chapter). The address carries the API key, or the session's id where the token would end within
+    the hour: mpv only ever gets it over IPC."""
     try:
         s = absj(f"/api/items/{item_id}/play", "POST", {
             "deviceInfo": {"clientName": "Matinee", "deviceId": state["device_id"], "clientVersion": VERSION},
@@ -900,8 +1000,11 @@ def abs_book(item_id, at=None):
     tracks = sorted(s.get("audioTracks") or [], key=lambda x: x.get("startOffset", 0))
     if not tracks:
         raise LookupError("no audio")
-    token = urllib.parse.quote(abs_creds["token"], safe="")
-    urls = [f"{ABS_SERVER}{x['contentUrl']}?token={token}" for x in tracks]
+    creds = dict(abs_creds)
+    if creds.get("refresh"):  # open for as long as the session is, however long the book runs or is paused
+        urls = [f"{ABS_SERVER}/public/session/{s['id']}/track/{x['index']}" for x in tracks]
+    else:
+        urls = [f"{ABS_SERVER}{x['contentUrl']}?token={urllib.parse.quote(creds['token'], safe='')}" for x in tracks]
     url = urls[0] if len(urls) == 1 else "edl://" + ";".join(
         f"%{len(u.encode())}%{u},length={x['duration']}" for u, x in zip(urls, tracks))
     here = offline.book_files(item_id)  # kept on this computer's disk: played from there

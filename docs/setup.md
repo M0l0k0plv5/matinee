@@ -216,10 +216,13 @@ every request with md5(password + salt). Matinee keeps only that and the salt (`
 password. Anyone who has that file can still use the account, as with the password itself.
 
 **Audiobooks from [Audiobookshelf](https://www.audiobookshelf.org/)**: in the settings, or add
-`"audiobookshelf": {"server": "https://…:13378"}` to `config.json`, create an API key in Audiobookshelf
-(Settings → Users → API keys) and give it to Matinee with `./set-password --audiobookshelf` (also with `--clipboard` or
-`--stdin`). It is kept in `~/.config/kino/audiobookshelf.json`, readable only by you. Delete the key in Audiobookshelf
-to take it back.
+`"audiobookshelf": {"server": "https://…:13378", "username": "me"}` to `config.json`, then sign in with
+`./set-password --audiobookshelf` (also with `--clipboard` or `--stdin`). Matinee keeps no password, only the tokens
+Audiobookshelf gives it: one that lasts an hour and one that gets the next, renewed while Matinee runs. A device switched
+off for longer than 30 days has to sign in again. An API key (Audiobookshelf: Settings → Users → API keys) works too:
+in the settings as the password without a user name, in the terminal without `"username"`. Either is kept in
+`~/.config/kino/audiobookshelf.json`, readable only by you. A token from an older Matinee, which signed in once for good,
+works up to Audiobookshelf 2; Audiobookshelf 3 asks for a new sign-in.
 
 **Podcasts from [Podfetch](https://github.com/SamTV12345/PodFetch)**: in the settings (Settings → Podcasts), with the
 server's address (`http://` if Podfetch is reached without TLS) and its user name and password, or neither for a

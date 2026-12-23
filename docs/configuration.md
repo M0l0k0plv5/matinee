@@ -59,7 +59,7 @@ The TV writes its choices into `config.json`:
 | `simple` | set on the TV only | the simple settings: Settings → System turns them on with a four-digit code, which turning them off asks for again (only its salted hash is kept). Code forgotten: remove `simple` from `config.json` |
 | `maxage` | `off`, `0`, `6`, `12`, `16` | the age limit (Settings → System): films and shows rated above it are left out of everything Matinee shows and are not played; episodes take their series' rating, titles without one stay. Cannot be changed while the simple settings are on. Of the device |
 | `navidrome` | `{"server":…, "username":…}` | music ([setup](setup.md#signing-in)) |
-| `audiobookshelf` | `{"server":…}` | audiobooks ([setup](setup.md#signing-in)) |
+| `audiobookshelf` | `{"server":…, "username":…}` | audiobooks ([setup](setup.md#signing-in)) |
 | `podfetch` | `{"server":…, "username":…}` | podcasts ([setup](setup.md#signing-in)) |
 | `tvoff` | `["<channel id>", …]` | own channels hidden from the channel list |
 | `menupicture` | Jellyfin item ID | fixed backdrop image for the main menu |
@@ -75,7 +75,9 @@ Moving the account to another device (Settings → Account) takes `config.json` 
 `textsize`, `size`, `quality`, `framerate`, `display`, `thin_client`, `sleepend`, `autooff`, `autoupdate`, `updatecheck`,
 `audiosync`, `simple`, `volume`, `device_name`, `hdmi_inputs`, `welcomed`, `maxage`, `phoneremote`, `podstore`,
 `bookstore`, `quiet`, `alert_url`), and `tv.json`, `hidden.json`, `tracks.json`, `early.json` (films stopped early) and the sign-ins to
-Navidrome, Audiobookshelf and Podfetch. Jellyfin gets a token of its own for the device. Signing out removes all of
+Navidrome, Audiobookshelf and Podfetch. Jellyfin gets a token of its own for the device. So does
+Audiobookshelf, where it has the same user name, password and host as Jellyfin; else the device signs in there anew (an
+API key goes along). Signing out removes all of
 that and keeps the device's own keys and `language`, but not `welcomed` and `alert_url`: the first start's steps come
 again, for the next person, and nobody is told any more how the device is doing.
 

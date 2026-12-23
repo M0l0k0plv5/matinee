@@ -31,20 +31,20 @@ async function pickPlace(p) {
 
 // ---------- Music, audiobooks and podcasts from the settings ----------
 
-// What is typed for Navidrome, Audiobookshelf and Podfetch before Sign In, by service; the password or key only here,
+// What is typed for Navidrome, Audiobookshelf and Podfetch before Sign In, by service; the password only here,
 // until sent
 const svcDraft = { navidrome: {}, audiobookshelf: {}, podfetch: {}, jellyfin: {}, transfer: {}, everywhere: {}, wifi: {}, hdmi: {}, local: {}, playlist: {} };
 // each service's part of Matinee, its symbol, and whether it is there (with its sign-in) and its fields
 const SVC_PART = { navidrome: "music", audiobookshelf: "books", podfetch: "podcasts" };
 const svcIcon = (svc) => ({ navidrome: ICON_MUSIC, audiobookshelf: ICON_BOOKS, podfetch: ICON_PODCASTS }[svc]);
 const svcSession = (svc, fresh) => (svc === "navidrome" ? musicSession(fresh) : svc === "podfetch" ? podSession(fresh) : bookSession(fresh));
-const SVC_FIELDS = { navidrome: ["server", "username", "password"], audiobookshelf: ["server", "key"], podfetch: ["server", "username", "password"] };
+const SVC_FIELDS = { navidrome: ["server", "username", "password"], audiobookshelf: ["server", "username", "password"], podfetch: ["server", "username", "password"] };
 const SVC_MARKS = [...".:/-_@!#&"]; // what server addresses and passwords need besides letters and digits
 // a name (a playlist's, another device's): the letters a language has besides a to z, and a name's signs
 const nameMarks = () => [...t("nameLetters"), ...MARKS];
 const NAMED = new Set(["playlist", "hdmi"]); // svcentry's fields that are such a name
-const SVC_HINTS = { server: "svcServerHint", username: "svcUserHint", password: "svcPasswordHint", key: "svcKeyHint" };
-const SVC_SECRET = new Set(["password", "key"]);
+const SVC_HINTS = { server: "svcServerHint", username: "svcUserHint", password: "svcPasswordHint" };
+const SVC_SECRET = new Set(["password"]);
 // what a field is for, said beside it while typing (the account's move: Jellyfin's password, the other device's code)
 const svcHint = (svc, field) => (svc === "transfer" ? (field === "code" ? "transferCodeHint" : "transferPasswordHint")
   : svc === "wifi" ? "wifiPasswordHint" : svc === "hdmi" ? "hdmiNameHint" : svc === "playlist" ? "playlistNameHint"
@@ -55,12 +55,13 @@ const serviceState = (sess) => t(!sess.configured ? "svcNotSet" : sess.ready ? "
 function serviceForm(svc, saved, sess, line, heading = true) {
   const d = svcDraft[svc];
   d.server ??= saved?.server ?? "";
-  if (svc !== "audiobookshelf") d.username ??= saved?.username ?? "";
+  d.username ??= saved?.username ?? "";
   const fields = SVC_FIELDS[svc];
   const shown = (f) => (SVC_SECRET.has(f) ? (d[f] ? "•".repeat(Math.min(d[f].length, 12)) : t(sess.ready && (svc !== "podfetch" || saved?.username) ? "svcSignedIn" : "svcEnter"))
     : d[f] || t("svcEnter"));
-  const name = { server: t("server"), username: t("user"), password: t("password"), key: t("apiKey") };
-  const hint = (f) => t(svc === "podfetch" && f !== "server" ? "svcPfUserHint" : SVC_HINTS[f]); // Podfetch may ask for none
+  const name = { server: t("server"), username: t("user"), password: t("password") };
+  // Podfetch may ask for none, Audiobookshelf takes an API key as well
+  const hint = (f) => t(f !== "server" && { podfetch: "svcPfUserHint", audiobookshelf: "svcAbsUserHint" }[svc] || SVC_HINTS[f]);
   const rows = fields.map((f) => line(`svc-${f}`, name[f], esc(shown(f)), `data-action="svcfield" data-svc="${svc}" data-field="${f}"`, hint(f)))
     .join("")
     + line("svc-connect", t("signIn"), esc(serviceState(sess)), `data-action="svcconnect" data-svc="${svc}"`, t("svcConnectHint"))
@@ -75,7 +76,7 @@ async function serviceSignIn(svc, error) {
   // set up, only not answering just now (asleep, restarting, the network away): it heals by itself
   if (/unreachable$/.test(error)) throw new Error(t(`err_${error}`));
   const [s, sess] = await Promise.all([getJson("/settings"), svcSession(svc, true)]);
-  const saved = svc === "navidrome" ? s?.navidrome : svc === "podfetch" ? s?.podfetch : s?.audiobookshelf && { server: s.audiobookshelf };
+  const saved = svc === "navidrome" ? s?.navidrome : svc === "podfetch" ? s?.podfetch : s?.audiobookshelf;
   const part = SVC_PART[svc];
   const how = t(/unreachable$/.test(error) ? "svcCheckBelow" : "svcSignInBelow");
   view.innerHTML = `${settingsSide(svcIcon(svc))}<div class="grid-page settings jf-signin"><h1>${esc(partName(part))}</h1>
@@ -180,7 +181,7 @@ async function jfSignIn() {
 
 async function svcConnect(svc) {
   if (svc === "jellyfin") return jfSignIn();
-  const d = svcDraft[svc], secret = svc === "audiobookshelf" ? "key" : "password";
+  const d = svcDraft[svc];
   if (!d.server) return toast(t("svcNeedServer"), 4000);
   if (svc === "podfetch") { // a user name and password, or neither for a Podfetch without sign-in
     if (d.username && !d.password) return toast(t("svcNeedPassword"), 4000);
@@ -194,9 +195,9 @@ async function svcConnect(svc) {
     return;
   }
   if (svc === "navidrome" && !d.username) return toast(t("svcNeedUser"), 4000);
-  if (!d[secret]) return toast(t(svc === "navidrome" ? "svcNeedPassword" : "svcNeedKey"), 4000);
+  if (!d.password) return toast(t("svcNeedPassword"), 4000);
   toast(t("svcConnecting"), 10000);
-  if (await svcSend(svc, { server: d.server, username: d.username, [secret]: d[secret] })) {
+  if (await svcSend(svc, { server: d.server, username: d.username ?? "", password: d.password })) {
     toast(t("svcDone", { name: partName(SVC_PART[svc]) }));
     render(current, "svc-connect");
   }

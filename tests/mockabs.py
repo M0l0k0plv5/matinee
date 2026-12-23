@@ -1,6 +1,7 @@
 """Fake Audiobookshelf for the tests.
 
-Checks the API key like Audiobookshelf (a bearer header, or ?token= on the audio files), serves one library with
+Checks the API key like Audiobookshelf (a bearer header, or ?token= on the audio files) and signs people in with an
+access token that ends and a refresh token good for one renewal, serves one library with
 three books (one of them in two files, with two chapters), opens listening sessions and records what Matinee tells it.
 """
 import json
@@ -40,7 +41,12 @@ class MockAudiobookshelf:
         self.other_books = [book("bk20", "A Radio Play", 1, 2)]  # the second library's
         self.progress = {}    # item id → {"currentTime", "duration", "progress", "isFinished"}
         self.bookmarks = []   # {"libraryItemId", "time", "title"}
-        self.accounts = {}    # another person's user name → password: their token "token-<name>" from /login
+        self.accounts = {}    # another person's user name → password, for /login
+        self.access = set()   # the access tokens good now; cleared: all of them have ended
+        self.refresh = set()  # the refresh tokens good now: each for one renewal
+        self.issued = 0
+        self.old = False      # as before 2.26: /login gives one token without an end, "token-<name>"
+        self.renewal = 200    # what /auth/refresh answers
         self.sessions = {}    # session id → item id
         self.reports = []     # (what, session id, body): sync and close, in the order they came
         self.patches = []     # (item id, body)
@@ -65,6 +71,13 @@ class MockAudiobookshelf:
     def stop(self):
         self.httpd.shutdown()
         self.httpd.server_close()
+
+    def tokens(self):
+        self.issued += 1
+        access, refresh = f"access-{self.issued}", f"refresh-{self.issued}"
+        self.access.add(access)
+        self.refresh.add(refresh)
+        return {"accessToken": access, "refreshToken": refresh}
 
     def item(self, item_id):
         return next((b for b in self.books + self.other_books if b["id"] == item_id), None)
@@ -102,8 +115,40 @@ class MockAbsHandler(BaseHTTPRequestHandler):
         return json.loads(self.rfile.read(n) or b"{}")
 
     def authorized(self, q):
-        keys = {ABS_KEY, *(f"token-{name}" for name in self.m.accounts)}
+        keys = {ABS_KEY, *self.m.access, *(f"token-{name}" for name in self.m.accounts if self.m.old)}
         return self.headers.get("Authorization", "").removeprefix("Bearer ") in keys or q.get("token") in keys
+
+    def audio(self, ino):
+        m = self.m
+        m.streamed.append(ino)
+        if m.stream_cut:
+            cut, m.stream_cut = m.stream_cut, 0
+            data = m.audio_path.read_bytes()
+            self.send_response(200)
+            self.send_header("Content-Type", "audio/ogg")
+            self.send_header("Content-Length", str(len(data)))
+            self.end_headers()
+            self.wfile.write(data[:cut])
+            self.wfile.flush()
+            m.stop()
+            return
+        data = m.audio_path.read_bytes()
+        rng = re.fullmatch(r"bytes=(\d+)-(\d*)", self.headers.get("Range", ""))
+        if not rng:
+            return self.reply(data, ctype="audio/ogg")
+        start = int(rng.group(1))  # range requests like Audiobookshelf, so mpv can start in the middle
+        part = data[start:int(rng.group(2)) + 1 if rng.group(2) else len(data)]
+        self.send_response(206)
+        self.send_header("Content-Type", "audio/ogg")
+        self.send_header("Accept-Ranges", "bytes")
+        self.send_header("Content-Range", f"bytes {start}-{start + len(part) - 1}/{len(data)}")
+        self.send_header("Content-Length", str(len(part)))
+        self.end_headers()
+        try:
+            self.wfile.write(part)
+        except OSError:
+            pass  # mpv lets go when it seeks
+        return
 
     def route(self, method):
         m = self.m
@@ -116,9 +161,26 @@ class MockAbsHandler(BaseHTTPRequestHandler):
         if method == "POST" and p == "/login":  # as Audiobookshelf: the user with their own token
             body = self.body()
             if m.accounts.get(body.get("username")) == body.get("password") and body.get("username"):
-                return self.reply({"user": {"username": body["username"], "token": f"token-{body['username']}",
-                                            "accessToken": "short.lived.jwt"}})
+                if m.old:
+                    return self.reply({"user": {"username": body["username"], "token": f"token-{body['username']}"}})
+                tokens = m.tokens()
+                if self.headers.get("x-return-tokens") != "true":  # then it is only in a cookie
+                    tokens["refreshToken"] = None
+                return self.reply({"user": {"username": body["username"], **tokens}})
             return self.reply({"error": "Unauthorized"}, 401)
+        if method == "POST" and p in ("/auth/refresh", "/logout"):
+            token = self.headers.get("x-refresh-token")
+            if p == "/auth/refresh" and m.renewal != 200:
+                return self.reply({"error": "no"}, m.renewal)
+            if token not in m.refresh:
+                return self.reply({"error": "Invalid refresh token"}, 401)
+            m.refresh.remove(token)
+            return self.reply({"user": {"username": "me", **m.tokens()}} if p == "/auth/refresh" else {})
+        if method == "GET" and (track := re.fullmatch(r"/public/session/(\w+)/track/(\d+)", p)):  # no token asked for
+            b = m.item(m.sessions.get(track[1]))
+            if not b:
+                return self.reply(b"Not Found", 404, "text/plain")
+            return self.audio(b["media"]["tracks"][int(track[2]) - 1]["ino"])
         if not self.authorized(q):
             return self.reply(b"Unauthorized", 401, "text/plain")
         parts = p.strip("/").split("/")
@@ -154,35 +216,7 @@ class MockAbsHandler(BaseHTTPRequestHandler):
                 return self.reply(b"Not Found", 404, "text/plain")
             return self.reply(png(4, 4, (200, 150, 60)), ctype="image/png")
         if method == "GET" and len(parts) == 5 and parts[:2] == ["api", "items"] and parts[3] == "file":
-            m.streamed.append(parts[4])
-            if m.stream_cut:
-                cut, m.stream_cut = m.stream_cut, 0
-                data = m.audio_path.read_bytes()
-                self.send_response(200)
-                self.send_header("Content-Type", "audio/ogg")
-                self.send_header("Content-Length", str(len(data)))
-                self.end_headers()
-                self.wfile.write(data[:cut])
-                self.wfile.flush()
-                m.stop()
-                return
-            data = m.audio_path.read_bytes()
-            rng = re.fullmatch(r"bytes=(\d+)-(\d*)", self.headers.get("Range", ""))
-            if not rng:
-                return self.reply(data, ctype="audio/ogg")
-            start = int(rng.group(1))  # range requests like Audiobookshelf, so mpv can start in the middle
-            part = data[start:int(rng.group(2)) + 1 if rng.group(2) else len(data)]
-            self.send_response(206)
-            self.send_header("Content-Type", "audio/ogg")
-            self.send_header("Accept-Ranges", "bytes")
-            self.send_header("Content-Range", f"bytes {start}-{start + len(part) - 1}/{len(data)}")
-            self.send_header("Content-Length", str(len(part)))
-            self.end_headers()
-            try:
-                self.wfile.write(part)
-            except OSError:
-                pass  # mpv lets go when it seeks
-            return
+            return self.audio(parts[4])
         if method == "GET" and p == "/api/me":
             return self.reply({"id": "u1", "username": "me", "token": "secret-user-token", "bookmarks": m.bookmarks, "mediaProgress": [
                 {"id": f"p-{k}", "libraryItemId": k, "episodeId": None, **v} for k, v in m.progress.items()]})

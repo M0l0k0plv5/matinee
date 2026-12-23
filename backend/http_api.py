@@ -286,7 +286,7 @@ class Handler(BaseHTTPRequestHandler):
                                               "serverVersion": server_version, "jellyfinReady": ready.is_set(),
                                               "sync": setting("sync"), "syncStatus": sync.status, "devices": sync.device_list(),
                                               "navidrome": {"server": services.ND.get("server"), "username": services.ND.get("username")} if services.ND.get("server") else None,
-                                              "audiobookshelf": services.ABS_SERVER or None,
+                                              "audiobookshelf": {"server": services.ABS_SERVER, "username": services.ABS.get("username")} if services.ABS_SERVER else None,
                                               "podfetch": {"server": services.PF.get("server"), "username": services.PF.get("username")} if services.PF.get("server") else None,
                                               "podstore": setting("podstore"), "podStore": offline.status("pod") if services.PF.get("server") else None,
                                               "bookstore": setting("bookstore"), "bookStore": offline.status("book") if services.ABS_SERVER else None,

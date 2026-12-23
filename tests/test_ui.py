@@ -2971,9 +2971,32 @@ class UiMenuTest(UiBase):
         self.b.wait_js("current.name === 'books' && $('[data-k=svc-server]')", msg="its sign-in, right there")
         self.assertEqual(self.b.js("$('.jf-signin h1').textContent"), "Audiobooks", "the same page as Jellyfin's")
         self.assertTrue(self.b.js("$('#jf-msg').textContent.startsWith('No Audiobookshelf set up yet.')"))
-        self.assertEqual(self.texts(".srow .sname")[:3], ["Server", "API Key", "Sign In"])
+        self.assertEqual(self.texts(".srow .sname")[:4], ["Server", "User", "Password", "Sign In"])
         self.assertIn("Not set up", self.b.js("$('[data-k=svc-connect] .sval').textContent"))
         self.assertFalse(self.b.js("!!$('[data-k=svc-remove]')"), "nothing to remove yet")
+
+    def test_audiobooks_with_a_user_name_and_password(self):
+        """Signed in on the audiobooks' own page; the tokens ended there later, it asks again with the name filled in."""
+        from mockabs import MockAudiobookshelf
+        books = MockAudiobookshelf().start()
+        books.accounts["robin"] = "Read-Aloud-3"
+        try:
+            self.b.js("navigate('books')")
+            self.b.wait_js("$('[data-k=svc-server]')", msg="its sign-in")
+            self.b.js(f"Object.assign(svcDraft.audiobookshelf, {{server: {json.dumps(books.url)}, username: 'robin', password: 'Read-Aloud-3'}});"
+                      "focusEl($('[data-k=svc-connect]'))")
+            self.b.key("Enter")
+            self.b.wait_js("current.name === 'books' && $('[data-k=bsec-0]')", msg="the books in its place")
+            books.access.clear()
+            books.refresh.clear()
+            self.b.js("bookSession(true).then(() => render(current))")
+            self.b.wait_js("$('[data-k=svc-username] .sval')?.textContent === 'robin'", msg="asked again")
+            self.assertTrue(self.b.js("$('#jf-msg').textContent.startsWith('Audiobookshelf rejected the sign-in.')"))
+            self.assertNotIn("Read-Aloud-3", self.b.js("JSON.stringify(svcDraft)"), "the password not kept in the page")
+        finally:
+            self.backend.request("/service", {"service": "audiobookshelf", "remove": True})
+            self.b.js("absState = null; svcDraft.audiobookshelf = {}")
+            books.stop()
 
     def test_removing_a_service_asks_first(self):
         self.b.js("window.sent = []; svcSend = async (...a) => { sent.push(a); return true; }; svcRemove(document.activeElement, 'navidrome')")

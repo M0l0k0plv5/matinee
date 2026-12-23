@@ -265,7 +265,9 @@ def account_apply(bundle):
         new.update(token=jfa["token"], user_id=jfa["user_id"])
     if isinstance(bundle.get("section"), str):
         new["section"] = bundle["section"]
-    with file_lock(CONF_FILE):  # the other account's settings, with this device's own (one writer: conf_changing)
+    from . import services
+    # configure_lock: no renewal of Audiobookshelf's sign-in writes the one before over the one taken
+    with services.configure_lock, file_lock(CONF_FILE):  # the other account's settings, with this device's own (one writer: conf_changing)
         before = read_conf()
         settings = account_settings(bundle["config"])
         settings.update({k: v for k, v in before.items() if k in DEVICE_KEYS})
@@ -344,6 +346,23 @@ def account_bundle():
             "section": state.get("section")}
 
 
+def abs_for_another(kept, password):
+    """Audiobookshelf's sign-in for another device. An API key goes along as it is; a refresh token is used up by the
+    first device to renew it, so the other gets a sign-in of its own, with the password typed for Jellyfin: only where
+    it is the same user name on the same computer. None: signed in there anew."""
+    from . import services
+    if not kept.get("refresh"):
+        return kept
+    name, host = services.ABS.get("username") or "", urllib.parse.urlsplit(services.ABS_SERVER).hostname
+    if not password or not host or name.casefold() != str(conf.get("username", "")).casefold() \
+            or host != urllib.parse.urlsplit(core.SERVER or "").hostname:
+        return None
+    try:
+        return services.abs_login(name, password)
+    except services.AbsError:  # another password there, or not reachable
+        return None
+
+
 def transfer_send(ip, code, password):
     """Send this account to a device waiting at ip, with the code it shows; Jellyfin signs it in (password)."""
     if ip not in tailnet_peers():
@@ -361,11 +380,24 @@ def transfer_send(ip, code, password):
         raise ValueError("transfer_gone")
     bundle = account_bundle()
     token = None
+    books = bundle["files"].pop("audiobookshelf", None)
     if core.SERVER and state.get("token"):
         if not isinstance(password, str) or len(password) > 4096:
             raise ValueError("service_missing_secret")
         token, user = jf_sign_in_as(device, name, password)
         bundle["jellyfin"] = {"token": token, "user_id": user}
+    own = None
+    if isinstance(books, dict):
+        own = abs_for_another(books, password if token else None)
+        if own:
+            bundle["files"]["audiobookshelf"] = own
+
+    def end_sessions():  # the other device's, not taken
+        if token:
+            jf_sign_out(device, name, token)
+        if own and own.get("refresh"):
+            from . import services
+            services.abs_sign_out(services.ABS_SERVER, own)
     try:
         transfer_peer(ip, {"code": code, "from": device_name(), "account": bundle}, timeout=20)
     except urllib.error.HTTPError as e:  # a wrong code, no longer waiting
@@ -373,12 +405,10 @@ def transfer_send(ip, code, password):
             error = json.loads(e.read()).get("error")
         except (OSError, ValueError, AttributeError):
             error = None
-        if token:
-            jf_sign_out(device, name, token)
+        end_sessions()
         raise ValueError(error if error in TRANSFER_ERRORS else "transfer_gone") from None
     except (OSError, ValueError):
-        if token:
-            jf_sign_out(device, name, token)
+        end_sessions()
         raise ValueError("transfer_unreachable") from None
     print(f"Account sent to {name} ({ip})", file=sys.stderr)
     return name
@@ -388,7 +418,9 @@ def sign_out():
     """Everything of the account off this device (its own settings stay): as freshly installed, Matinee starts again."""
     if core.SERVER and state.get("token"):
         jf_sign_out(state["device_id"], device_name(), state["token"])
-    with sync.lock:  # a sync under way finishes first, none after it: nothing of the account written back
+    from . import services
+    services.abs_sign_out(services.ABS_SERVER, services.abs_stored())
+    with sync.lock, services.configure_lock:  # a sync under way finishes first, none after it: nothing of the account written back
         sync.stopped = True
         for path in [*ACCOUNT_FILES.values(), PENDING_FILE, SIMILAR_FILE, SYNC_FILE]:
             path.unlink(missing_ok=True)

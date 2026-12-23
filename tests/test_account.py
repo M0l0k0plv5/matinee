@@ -9,6 +9,7 @@ import urllib.request
 from pathlib import Path
 
 from helpers import PASSWORD, USERNAME, Backend, free_port, wait_for
+from mockabs import MockAudiobookshelf
 from mockjf import TOKEN, USER_ID, MockJellyfin
 
 
@@ -111,6 +112,40 @@ class AccountTest(unittest.TestCase):
         self.assertNotEqual(new["device_id"], device)
         self.assertIn(device, self.mock.logouts, "its session on Jellyfin ended")
         self.assertIsNotNone(self.files(self.src, "hidden.json"), "the Mac keeps everything")
+
+    def test_audiobookshelf_s_sign_in_is_not_shared(self):
+        """A refresh token is good on one device only: the other gets a sign-in of its own, or signs in there itself."""
+        books = MockAudiobookshelf().start()
+        self.addCleanup(books.stop)
+        for name, password in ((USERNAME, PASSWORD), ("robin", PASSWORD)):  # the same person there, then another name
+            books.accounts[name] = password
+            self.assertEqual(self.src.request("/service", {"service": "audiobookshelf", "server": books.url, "username": name,
+                                                           "password": password})[0], 200)
+            before = self.files(self.src, "audiobookshelf.json")
+            code = self.dst.request("/transfer/wait", {})[1]["code"]
+            send = lambda c: self.src.request("/transfer/send", {"ip": "127.0.0.1", "code": c, "password": PASSWORD})[0]  # noqa: E731
+            good = len(books.refresh)
+            self.assertEqual(send(f"{(int(code) + 1) % 10 ** 6:06d}"), 400)
+            self.assertEqual(len(books.refresh), good, "the sign-in for a wrong code ended again")
+            self.assertEqual(send(code), 200)
+            self.restarted(self.dst, "Account taken over from")
+            wait_for(lambda: self.dst.request("/session")[0] == 200, timeout=15, msg="signed in to Jellyfin")
+            self.assertEqual(self.files(self.src, "audiobookshelf.json"), before)
+            there = self.files(self.dst, "audiobookshelf.json")
+            self.assertEqual(self.files(self.dst, "config.json")["audiobookshelf"], {"server": books.url, "username": name})
+            if name == USERNAME:
+                self.assertNotEqual(there["refresh"], before["refresh"])
+                books.access.clear()
+                for b in (self.src, self.dst):
+                    self.assertTrue(b.request("/abs/session")[1]["ready"], "each renews its own")
+                self.assertEqual(self.dst.request("/signout", {})[0], 200)
+                self.assertNotIn(there["refresh"], books.refresh)
+                self.assertEqual(len(books.refresh), 1, "signed out there too, the other device not")
+                self.restarted(self.dst, "Signed out: starting Matinee again")
+                self.dst.cookie = ""
+            else:
+                self.assertIsNone(there)
+                self.assertEqual(self.dst.request("/abs/session")[1]["error"], "abs_login_required")
 
     def test_nothing_writes_the_token_back_after_signing_out(self):
         """Until Matinee starts again, what writes state.json (here the part used last) writes no token back."""

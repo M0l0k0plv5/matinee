@@ -38,9 +38,9 @@ class SignInEverywhereTest(unittest.TestCase):
         self.assertEqual(code, 200)
         self.assertEqual(r["results"], {"navidrome": "ok", "audiobookshelf": "ok", "podfetch": "ok", "jellyfin": "ok"})
         s = self.b.request("/settings")[1]
-        self.assertEqual((s["username"], s["navidrome"]["username"], s["podfetch"]["username"]), (OTHER, OTHER, OTHER))
-        self.assertEqual(json.loads((self.b.conf / "audiobookshelf.json").read_text()), {"token": f"token-{OTHER}"},
-                         "Audiobookshelf's own token for them, got with their password")
+        self.assertEqual([s[k]["username"] for k in ("navidrome", "audiobookshelf", "podfetch")] + [s["username"]], [OTHER] * 4)
+        self.assertEqual(json.loads((self.b.conf / "audiobookshelf.json").read_text()), {"token": "access-1", "refresh": "refresh-1"},
+                         "Audiobookshelf's own tokens for them, got with their password")
         self.assertEqual(self.ready(), {"navidrome": True, "audiobookshelf": True, "podfetch": True})
         self.assertNotIn(OTHER_PASSWORD, (self.b.conf / "config.json").read_text(), "no password in the settings")
 
@@ -78,7 +78,7 @@ class FoundBesideJellyfinTest(unittest.TestCase):
             code, r = b.request("/signin/everywhere", {"username": OTHER, "password": OTHER_PASSWORD})
             self.assertEqual((code, r["results"]), (200, {"navidrome": "ok", "audiobookshelf": "ok", "podfetch": "ok", "jellyfin": "ok"}))
             s = b.request("/settings")[1]
-            self.assertEqual((s["navidrome"]["server"], s["audiobookshelf"], s["podfetch"]["server"]), (nd.url, ab.url, pf.url))
+            self.assertEqual((s["navidrome"]["server"], s["audiobookshelf"]["server"], s["podfetch"]["server"]), (nd.url, ab.url, pf.url))
         finally:
             b.stop()
             for m in (jf, nd, ab, pf):

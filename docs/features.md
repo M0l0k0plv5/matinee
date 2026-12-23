@@ -40,8 +40,8 @@
   "Sign Out and Reset" ends the device's session on Jellyfin and removes everything of yours from it, as freshly installed.
 - **Sign In Everywhere** (Settings → Account): one user name and password for Jellyfin, Navidrome, Audiobookshelf
   and Podfetch at once, on the servers set up on the device: for another person on their own TV computer (moved
-  over from yours, say, then signed in as them). Audiobookshelf gives Matinee its own token for them, so no API key has
-  to be made. A service refusing them stays signed in as before; the page says how it went at each.
+  over from yours, say, then signed in as them). Audiobookshelf needs no API key for it. A service refusing them
+  stays signed in as before; the page says how it went at each.
 - **The same on every device** (Settings → Account → "Same on Every Device", on by itself): your settings, the audio
   and subtitles chosen by hand for a show or film, the screensaver's weather place and what was taken off a row are kept with your
   Jellyfin user (among its display preferences, for the client "kino"), so every Matinee signed in

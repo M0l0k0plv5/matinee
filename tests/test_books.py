@@ -1,9 +1,12 @@
 """Audiobooks from Audiobookshelf: the API key, the backend's proxy and books in the music player, against a fake
 Audiobookshelf."""
 import json
+import os
 import subprocess
 import sys
+import time
 import unittest
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 from helpers import HAVE_FFMPEG, HAVE_MPV, ROOT, Backend, fake_mpv_dir, temp_dir, wait_for
@@ -53,6 +56,109 @@ class BookSessionTest(unittest.TestCase):
             self.assertEqual(r.returncode, 0, r.stderr)
             self.assertEqual((b.conf / "audiobookshelf.json").stat().st_mode & 0o777, 0o600)
             self.assertEqual(b.request("/abs/session")[1], {"configured": True, "ready": True}, "the running backend picks it up")
+        finally:
+            b.stop()
+
+    def signed_in(self, b):
+        self.abs.accounts["robin"] = "pw"
+        self.assertEqual(b.request("/service", {"service": "audiobookshelf", "server": self.abs.url, "username": "robin",
+                                                "password": "pw"})[0], 200)
+        return b.conf / "audiobookshelf.json"
+
+    def test_user_name_and_password(self):
+        """An access token that ends within the hour, renewed with the refresh token, which each renewal replaces."""
+        b = self.backend()
+        try:
+            kept = self.signed_in(b)
+            self.assertEqual(json.loads(kept.read_text()), {"token": "access-1", "refresh": "refresh-1"})
+            self.assertEqual(kept.stat().st_mode & 0o777, 0o600)
+            for n in (2, 3):
+                self.abs.access.clear()
+                with ThreadPoolExecutor(6) as pool:  # all at once: renewed once, as the refresh token is good for one
+                    codes = list(pool.map(lambda _: b.request("/abs/api/libraries")[0], range(6)))
+                self.assertEqual(codes, [200] * 6)
+                self.assertEqual(json.loads(kept.read_text()), {"token": f"access-{n}", "refresh": f"refresh-{n}"})
+            self.abs.access.clear()
+            self.abs.renewal = 503
+            self.assertEqual(b.request("/abs/session")[1]["error"], "abs_unreachable")
+            self.abs.renewal = 200
+            self.assertTrue(b.request("/abs/session")[1]["ready"], "the sign-in was kept meanwhile")
+            self.abs.access.clear()
+            self.abs.refresh.clear()  # 30 days not used
+            for _ in range(3):
+                self.assertEqual(b.request("/abs/session")[1]["error"], "abs_auth_rejected")
+            self.assertEqual(self.abs.requests.count(("POST", "/auth/refresh")), 5, "the refused one asked about once")
+            r = set_abs_key(b, "pw")  # a user name in config.json: the password, no API key
+            self.assertEqual(r.returncode, 0, r.stderr)
+            self.assertTrue(b.request("/abs/session")[1]["ready"], "the running backend picks it up")
+            self.assertEqual(set_abs_key(b, "pw").returncode, 0)
+            self.abs.access.clear()
+            self.assertTrue(b.request("/abs/session")[1]["ready"], "also one that has ended as well by then")
+            signed = kept.read_text()
+            for secret in ("access-", "refresh-", '"pw"'):
+                self.assertNotIn(secret, b.logtext())
+            self.assertEqual(b.request("/service", {"service": "audiobookshelf", "remove": True})[0], 200)
+            self.assertNotIn(json.loads(signed)["refresh"], self.abs.refresh, "signed out there too")
+        finally:
+            b.stop()
+
+    def test_a_renewal_that_cannot_be_written(self):
+        """The disk full: the new tokens go on in memory, are written later, and give way to a new sign-in."""
+        self.abs.accounts["robin"] = "pw"
+        code = """
+import json, sys
+from backend import services as s
+url = sys.argv[1]
+s.configure_service({"service": "audiobookshelf", "server": url, "username": "robin", "password": "pw"})
+write, out = s.write_private, []
+def full(*_):
+    raise OSError(28, "No space left on device")
+def token():
+    return json.loads(s.ABS_FILE.read_text())["token"]
+s.write_private = full
+for _ in range(2):
+    s.abs_creds["token"] = "access-0"
+    if "unsaved" not in s.abs_creds:
+        write(s.ABS_FILE, json.dumps({**s.abs_stored(), "token": "access-0"}))
+    out.append([s.abs_session()["ready"], token(), s.abs_creds["token"]])
+s.write_private = write
+s.abs_keep()
+out.append([token(), "unsaved" in s.abs_creds, "unsaved" in s.ABS_FILE.read_text()])
+print(json.dumps(out))
+"""
+        b = Backend(self.mock.url)
+        r = subprocess.run([sys.executable, "-B", "-c", code, self.abs.url], cwd=ROOT, env=b.env, capture_output=True, text=True, timeout=30)
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertEqual(json.loads(r.stdout), [[True, "access-0", "access-2"], [True, "access-0", "access-3"],
+                                                ["access-3", False, False]])
+
+    def test_not_used_for_a_day(self):
+        """Renewed all the same, or the sign-in would end after 30 days without books."""
+        b = Backend(self.mock.url, env={"KINO_OFFLINE_EVERY": "0.5"}).start()
+        try:
+            kept = self.signed_in(b)
+            time.sleep(1.2)
+            self.assertEqual(json.loads(kept.read_text())["token"], "access-1", "not before")
+            os.utime(kept, (time.time() - 2 * 24 * 3600,) * 2)
+            wait_for(lambda: json.loads(kept.read_text())["token"] == "access-2", msg="renewed")
+        finally:
+            b.stop()
+
+    def test_a_server_from_before(self):
+        self.abs.old = True
+        b = self.backend()
+        try:
+            self.assertEqual(json.loads(self.signed_in(b).read_text()), {"token": "token-robin"})
+            self.assertTrue(b.request("/abs/session")[1]["ready"])
+        finally:
+            b.stop()
+
+    def test_an_api_key_as_the_password(self):
+        b = self.backend()
+        try:
+            self.assertEqual(b.request("/service", {"service": "audiobookshelf", "server": self.abs.url, "username": "",
+                                                    "password": ABS_KEY})[0], 200)
+            self.assertEqual(json.loads((b.conf / "audiobookshelf.json").read_text()), {"token": ABS_KEY})
         finally:
             b.stop()
 
@@ -165,6 +271,20 @@ class BookPlayerTest(unittest.TestCase):
         self.assertGreater(self.abs.reports[-1][2]["currentTime"], TRACK_SECONDS, self.abs.reports)
         self.assertEqual(self.abs.streamed[-1], "bk10-1")
         self.assertNotIn(ABS_KEY, self.b.logtext())
+
+    def test_a_token_ending_while_a_book_plays(self):
+        """Signed in with a user name: the next file and the reports go on although the token has ended."""
+        self.abs.accounts["robin"] = "pw"
+        self.b.request("/service", {"service": "audiobookshelf", "server": self.abs.url, "username": "robin", "password": "pw"})
+        self.assertEqual(self.b.request("/abs/play", {"id": "bk10"})[0], 200)
+        wait_for(lambda: (self.status().get("pos") or 0) > 0.5, msg="playing")
+        self.abs.access.clear()
+        self.assertEqual(self.control("seek", TRACK_SECONDS + 1), 200)  # into the second file
+        wait_for(lambda: (self.status().get("pos") or 0) > TRACK_SECONDS + 1.5, msg="in the second file")
+        self.assertIn("bk10-1", self.abs.streamed)
+        wait_for(lambda: any(r[2]["currentTime"] > TRACK_SECONDS for r in self.abs.reports), msg="reported with a renewed token")
+        self.assertNotIn("Stream broke off", self.b.logtext())
+        self.assertNotIn(next(iter(self.abs.sessions)), self.b.logtext(), "nor the session's id, which opens its files")
 
     def test_carries_on_where_it_was_left(self):
         self.abs.progress["bk10"] = {"currentTime": 5.0, "isFinished": False}
@@ -336,6 +456,20 @@ class BooksOnThisDeviceTest(unittest.TestCase):
         wait_for(lambda: any(r[0] == "sync" and r[2]["currentTime"] > TRACK_SECONDS for r in self.abs.reports),
                  msg="Audiobookshelf still hears where it is")
         self.assertNotIn(ABS_KEY, self.b.logtext())
+
+    def test_a_token_ending_between_two_files(self):
+        self.abs.accounts["robin"] = "pw"
+        self.b.request("/service", {"service": "audiobookshelf", "server": self.abs.url, "username": "robin", "password": "pw"})
+        streamed = self.abs.streamed
+
+        class EndsAfterOne(list):
+            def append(_, ino):
+                streamed.append(ino)
+                self.abs.access.clear()
+        self.abs.streamed = EndsAfterOne()
+        self.b.request("/settings", {"bookstore": "device"})
+        wait_for(lambda: "bk10" in self.kept(), msg="the whole book kept")
+        self.assertEqual(streamed, ["bk10-0", "bk10-1"], "each file fetched once")
 
     def test_without_audiobookshelf(self):
         self.b.request("/settings", {"bookstore": "device"})

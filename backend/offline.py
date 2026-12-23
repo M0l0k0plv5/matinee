@@ -634,9 +634,6 @@ def fetch_book(item_id):
     if not tracks:
         return True
     media = item.get("media") or {}
-    token = services.abs_creds.get("token")
-    if not token:
-        return True
     own = _origin(services.ABS_SERVER)
     folder = OFFLINE_DIR / "books" / item_id
     gen = generation
@@ -646,8 +643,15 @@ def fetch_book(item_id):
         have = next((f for f in folder.glob(f"{i + 1:03d}.*") if f.suffix != ".part"), None) if folder.is_dir() else None
         if not have:
             url = f"{services.ABS_SERVER}/api/items/{item_id}/file/{t['ino']}"
-            have = fetch_file(url, {"Authorization": f"Bearer {token}"}, own, stem,
-                              lambda: mode("book") == "device" and generation == gen)
+            for _ in range(2):
+                token = services.abs_creds.get("token")
+                have = fetch_file(url, {"Authorization": f"Bearer {token}"}, own, stem,
+                                  lambda: mode("book") == "device" and generation == gen)
+                if have is not None or generation != gen:
+                    break
+                absj("/api/libraries")  # a token that ended during the parts before is renewed
+                if services.abs_creds.get("token") == token:
+                    break
             if not have:
                 return have is None
         done.append({"file": str(have.relative_to(OFFLINE_DIR)), "duration": t["duration"]})
@@ -709,6 +713,7 @@ def books_back():
 def look():
     """Where things were heard to without the server first, then what is kept here: the podcasts and the books each
     on their own (Podfetch away does not keep the books from being kept, nor the other way round)."""
+    services.abs_keep()
     send_unsent()
     prune_answers()
     for kind, there, keep, back in (("pod", services.podfetch, keep_pods, pods_back),
