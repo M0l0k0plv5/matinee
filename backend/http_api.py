@@ -14,7 +14,7 @@ import urllib.parse
 import urllib.request
 from http.server import BaseHTTPRequestHandler
 
-from . import core, diagnose, jellyfin_api, phone_remote, playback, display, offline, services, system
+from . import core, diagnose, jellyfin_api, phone_remote, playback, display, offline, services, system, tv
 from .core import (ALLOWED_HOSTS, ALLOWED_ORIGINS, BOOT_CLOCK, conf, DISK_ERRORS, PROXIED, save_state,
     state, UI_SECRET, VERSION, WEB)
 from .jellyfin_api import conf_changing, jf, log_failure, ready, reload_token, setup_jellyfin
@@ -274,7 +274,7 @@ class Handler(BaseHTTPRequestHandler):
                                               "sleepend": setting("sleepend"),
                                               "weather": place_name() or None, "saverweather": setting("saverweather"),
                                               "subsize": setting("subsize"), "autooff": setting("autooff"),
-                                              "startwith": setting("startwith"), "tvoff": conf.get("tvoff", []), "maxage": setting("maxage"),
+                                              "startwith": setting("startwith"), "tvoff": tv.own_off(), "maxage": setting("maxage"),
                                               "autoupdate": "on" if autoupdate_on() else "off", "updatecheck": setting("updatecheck"), "support": bool(support_url()), "share": local_share() is not None, "updates": display.IN_CAGE or DESKTOP_UPDATES, "updateInstall": can_install(), "update": update_said(_update_seen.get("r")), "updateRecent": recent_changes() if display.IN_CAGE or DESKTOP_UPDATES else [], "autoUpdates": UPDATES or DESKTOP_UPDATES, "autoUpdatesNight": UPDATES,
                                               "ownchannels": tv_own(hidden=True, wait=False), "scrobble": setting("scrobble"),
                                               "hidden": sum(map(len, load_hidden().values())),

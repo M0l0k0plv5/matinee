@@ -115,7 +115,8 @@ Without one the settings say so and there are no tiles.
 - **Home screen:** the libraries as buttons, then what is begun and My List. What came in lately is in a library,
   sorted by "Recently Added".
 - **Libraries:** sort (A–Z, recently added, release year, rating), show unwatched only, filter by genre. The choice is
-  kept when you come back.
+  kept when you come back. Genres are shown in Matinee's language, whatever the library calls them: "Crime" and "Krimi"
+  are one, with the titles of both. One Matinee does not know keeps its name. Nothing is changed in Jellyfin.
 - **Collections:** their own library. A collection shows its movies in release order and plays the first unwatched one.
 - **My List:** the options of a movie, show or collection (OK held), or the button on its page, add it to Jellyfin's
   favorites: a row on the home screen and a heart on the tile.

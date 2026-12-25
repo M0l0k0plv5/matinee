@@ -605,7 +605,8 @@ class DeployTest(unittest.TestCase):
 
     def test_no_german_outside_translations(self):
         """Everything in the repository is English; German only in the translation tables."""
-        allowed = {"web/i18n.js", "backend/core.py", "backend/playback.py", "backend/tv.py",
+        allowed = {"web/i18n.js", "web/genres.js", "tests/test_genres.py",
+                   "backend/core.py", "backend/playback.py", "backend/tv.py",
                    "tests/test_ui.py", "tests/test_player.py",
                    "tests/test_deploy.py", "remote/app.js",  # remote/app.js: the phone's remote, its own words
                    "docs/handbuch.md",  # the customers' manual, in German

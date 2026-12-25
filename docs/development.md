@@ -42,7 +42,8 @@ drawn by headless Chromium, so nothing from a real library ends up in the reposi
   next at its end): what a module uses while it loads must be in an earlier one, as in a single file; what it uses
   only when called may be in any (a name another part changes, or one in a later part, is written `module.name`).
 - `web/`: the UI (main menu, home, details, shows with seasons, libraries, search, music, books, podcasts, one's own channels)
-  with spatial navigation and GPU-driven movement. `i18n.js` holds English and German; `i18n-more.js` adds French, Spanish and Dutch.
+  with spatial navigation and GPU-driven movement. `i18n.js` holds English and German; `i18n-more.js` adds French, Spanish and Dutch,
+  `genres.js` holds the genres' names in all languages, which the backend reads too (`backend/genres.py`).
   The page's code is in `web/js/`, one file a part (`core.js` first: the API and the building blocks; `start.js`
   last: the screensaver and the start). They are classic scripts loaded in order by `index.html` and share one global
   scope, as a single file would: a function used while the files load must be in the same file or an earlier one.

@@ -10,6 +10,7 @@ from datetime import datetime
 
 from . import age_limit
 from .core import changing, conf, read_json, state, t, TICKS, TV_FILE
+from .genres import genre_key, genre_name
 from .jellyfin_api import jf, log_net
 
 
@@ -25,23 +26,33 @@ OWN_MIN = int(os.environ.get("KINO_OWN_MIN", 12))  # films and episodes a channe
 OWN_GENRES = 8             # the genres with the most of them
 OWN_KEEP = 6 * 3600        # the library is looked at again after this
 OWN_SINCE = 1_700_000_000  # when every channel began its first round
-# A library filled in two languages has a genre under both names ("Crime" and "Krimi"): one channel, under the name
-# more of its films and series carry
-OWN_SAME = {"krimi": "crime", "komödie": "comedy", "abenteuer": "adventure", "sci-fi": "science fiction",
-            "science-fiction": "science fiction", "dokumentarfilm": "documentary", "dokumentation": "documentary",
-            "doku": "documentary", "familie": "family", "familienfilm": "family", "liebesfilm": "romance",
-            "romantik": "romance", "kriegsfilm": "war", "krieg": "war", "historie": "history", "geschichte": "history",
-            "musik": "music", "zeichentrick": "animation", "kinder": "kids", "kinderfilm": "kids", "children": "kids"}
 OWN_ID = re.compile(r"own-[\w-]{1,60}")
 OWN_LATE = 600             # s: a programme begun no longer ago than this is played from its start after the one before
 own_lock = threading.Lock()
 own_first = threading.Lock()  # the first look at the library: one at a time
 own_epoch = 0  # counted up by own_forget: a look begun before it keeps what it makes to itself
-own_cache = {}  # "channels": [{"id", "name", "items", "ends", "total"}], "until" (they are looked for again), "looking"
+own_cache = {}  # "channels": [{"id", "genre" or "decade" (own_name), "items", "ends", "total"}], "until" (they are looked for again), "looking"
 
 
 def is_own(live_id):
     return str(live_id).startswith("own-")
+
+
+def own_name(channel):
+    """A channel's name, in the language Matinee has now."""
+    return t("own_decade", decade=channel["decade"]) if "decade" in channel else genre_name(channel["genre"])
+
+
+def own_genre_id(genre):
+    """The id of a genre's channel: of its one name (web/genres.js), whatever the library calls it."""
+    return f"own-g-{re.sub(r'[^\w]+', '-', genre_key(genre) or genre.strip().lower()).strip('-')[:40]}"
+
+
+def own_off():
+    """The channels left out in the settings, by the ids they have now: one left out while its genre was not in the
+    table yet ("own-g-horreur") is the genre's channel since ("own-g-horror") and stays left out."""
+    return list(dict.fromkeys(own_genre_id(i[6:]) if str(i).startswith("own-g-") and genre_key(i[6:]) else i
+                              for i in conf.get("tvoff", [])))
 
 
 def own_place(seed, key):
@@ -85,9 +96,10 @@ def own_build():
                 "jf": e["Id"], "title": e.get("SeriesName") or series[e["SeriesId"]].get("Name") or "",
                 "sub": f"{number} · {e.get('Name') or ''}", "about": (e.get("Overview") or "")[:600], "seconds": seconds(e),
                 "picture": picture(e, "Primary") if (e.get("ImageTags") or {}).get("Primary") else None})
-    wanted = []  # (id, name, films, series)
-    genres, names = {}, {}  # by a genre's one name (OWN_SAME): its films and series; how often each of its names is used
-    one = lambda g: OWN_SAME.get(g.strip().lower(), g.strip().lower())
+    wanted = []  # (id, what it is named by, films, series)
+    # by a genre's one name (web/genres.js; one not known: its own): its films and series; how often each of its names is used
+    genres, names = {}, {}
+    one = lambda g: genre_key(g) or g.strip().lower()
     for m in movies:
         for g in {one(g): g for g in m["genres"]}.values():  # under both names: once
             genres.setdefault(one(g), ({}, {}))[0][m["jf"]] = m
@@ -99,15 +111,15 @@ def own_build():
     size = lambda g: len(genres[g][0]) + sum(map(len, genres[g][1].values()))
     for g in sorted(genres, key=lambda g: (-size(g), g))[:OWN_GENRES]:
         name = max(sorted(names[g]), key=lambda n: len(names[g][n]))
-        wanted.append((f"own-g-{re.sub(r'[^\w]+', '-', g).strip('-')[:40]}", name, list(genres[g][0].values()), genres[g][1]))
+        wanted.append((own_genre_id(g), {"genre": name}, list(genres[g][0].values()), genres[g][1]))
     decades = {}
     for m in movies:
         if isinstance(m["year"], int):
             decades.setdefault(m["year"] // 10 * 10, []).append(m)
     for d in sorted(decades, reverse=True):
-        wanted.append((f"own-d-{d}", t("own_decade", decade=d), decades[d], {}))
+        wanted.append((f"own-d-{d}", {"decade": d}, decades[d], {}))
     channels = []
-    for cid, name, films, with_series in wanted:
+    for cid, named, films, with_series in wanted:
         items = [{k: x[k] for k in ("jf", "title", "sub", "about", "seconds", "picture")}
                  for x in own_lineup(cid, films, with_series)]
         if len(items) < OWN_MIN or cid in {c["id"] for c in channels}:
@@ -116,7 +128,7 @@ def own_build():
         for x in items:
             total += x["seconds"]
             ends.append(total)
-        channels.append({"id": cid, "name": name, "items": items, "ends": ends, "total": total})
+        channels.append({"id": cid, **named, "items": items, "ends": ends, "total": total})
     return channels
 
 
@@ -171,8 +183,8 @@ def own_forget():
 def tv_own(hidden=False, wait=True):
     """One's own channels as the lists show them: [{"id", "name"}], without those left out in the settings (hidden:
     with them, for the settings). wait: see own_channels."""
-    off = () if hidden else conf.get("tvoff", [])
-    return [{"id": c["id"], "name": c["name"]} for c in own_channels(wait) if c["id"] not in off]
+    off = () if hidden else own_off()
+    return [{"id": c["id"], "name": own_name(c)} for c in own_channels(wait) if c["id"] not in off]
 
 
 def own_at(channel, when):
@@ -244,7 +256,7 @@ def tv_live_channel(live_id):
     (Player.own_tune) — or None."""
     if not is_own(live_id):
         return None
-    return next(((c["id"], c["name"], "") for c in own_channels() if c["id"] == live_id), None)
+    return next(((c["id"], own_name(c), "") for c in own_channels() if c["id"] == live_id), None)
 
 
 def tv_guides():

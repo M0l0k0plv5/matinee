@@ -13,6 +13,7 @@ import uuid
 
 from . import age_limit, core
 from .core import changing, conf, EARLY_FILE, read_json, state, STRINGS, t, TICKS, TRACK_LANGS, TRACKS_FILE
+from .genres import genre_names
 from .jellyfin_api import jf, log_failure
 
 
@@ -148,7 +149,7 @@ def about_item(item):
     if item.get("Type") == "Episode":
         line = [item.get("SeriesName", ""), f"S{item.get('ParentIndexNumber', 0):02}E{item.get('IndexNumber', 0):02}"]
     else:
-        line = [str(item.get("ProductionYear") or ""), ", ".join(item.get("Genres", [])[:2]), item.get("OfficialRating") or ""]
+        line = [str(item.get("ProductionYear") or ""), ", ".join(genre_names(item.get("Genres"))[:2]), item.get("OfficialRating") or ""]
     hidden = preferences.setting("spoilers") == "hide" and item.get("Type") == "Episode" and not item.get("UserData", {}).get("Played")
     return {"title": item.get("Name", ""), "line": " · ".join(x for x in line if x),
             "text": "" if hidden else item.get("Overview") or ""}

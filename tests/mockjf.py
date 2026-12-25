@@ -166,6 +166,15 @@ class Library:
                             {"Id": "p2", "Name": "Some Director", "Type": "Director"}]
         return it
 
+    def set_genres(self, iid, *names):
+        """A title's genres; one of the same name is the same one in every library, as on Jellyfin."""
+        ids = {n: g for g, n in self.genres.items()}
+        for n in names:
+            if n not in ids:
+                ids[n] = f"g{len(self.genres) + 1}"
+                self.genres[ids[n]] = n
+        self.items[iid].update(Genres=list(names), GenreIds=[ids[n] for n in names])
+
     def query(self, q):
         """Subset of /Items: parent, types, search, filters, genre, sorting."""
         parent = q.get("parentId", [""])[0]
@@ -193,8 +202,11 @@ class Library:
             ids = [i for i in ids if not self.view(i)["UserData"]["Played"]]
         if q.get("Filters") == ["IsFavorite"]:
             ids = [i for i in ids if i in self.favorites]
-        if "GenreIds" in q:
-            ids = [i for i in ids if q["GenreIds"][0] in self.items[i].get("GenreIds", [])]
+        # several: separated by commas (its API's description says pipes, its code does not), a title with any of
+        # them. What is no id is dropped, and with none left nothing is filtered, as there
+        wanted = {g for g in q.get("GenreIds", [""])[0].split(",") if re.fullmatch(r"g\d+", g)}
+        if wanted:
+            ids = [i for i in ids if wanted & set(self.items[i].get("GenreIds", []))]
         sort = q.get("SortBy", ["SortName"])[0].split(",")[0]
         if sort == "Random":
             random.shuffle(ids)
@@ -533,7 +545,8 @@ class MockHandler(BaseHTTPRequestHandler):
                 time.sleep(m.items_delay)  # the rest of a big library is slow on Jellyfin
             return self.send_json({"Items": [lib.view(i) for i in page], "TotalRecordCount": len(ids)})
         if p == "/Genres":
-            return self.send_json({"Items": [{"Id": g, "Name": n} for g, n in sorted(lib.genres.items(), key=lambda x: x[1])]})
+            used = {g for i in lib.query({k: v for k, v in q.items() if k == "parentId"}) for g in lib.items[i].get("GenreIds", [])}
+            return self.send_json({"Items": [{"Id": g, "Name": n} for g, n in sorted(lib.genres.items(), key=lambda x: x[1]) if g in used]})
         mt = re.fullmatch(r"/Items/([^/]+)/Similar", p)
         if mt and m.similar_delay:
             time.sleep(m.similar_delay)  # Jellyfin often takes a second or two for this one

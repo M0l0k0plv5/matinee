@@ -16,7 +16,18 @@ function keepLibrary(q, entry) {
   libCache.set(q, entry);
   if (libCache.size > LIB_KEEP) libCache.delete(libCache.keys().next().value);
 }
-const genreCache = new Map(); // library id → genres
+const genreCache = new Map(); // library id → genres, as Jellyfin has them
+// A library's genres as they are chosen: one it has under several names ("Crime", "Krimi") once, with the ids of
+// all of them, in Matinee's language and by those names; val: its one name (genres.js), one not known by its id
+function genresOf(items) {
+  const found = new Map();
+  for (const g of items) {
+    const val = genreKey(g.Name) ?? g.Id;
+    if (!found.has(val)) found.set(val, { val, name: genreName(g.Name), ids: [] });
+    found.get(val).ids.push(g.Id);
+  }
+  return [...found.values()].sort((a, b) => a.name.localeCompare(b.name, LANG, { sensitivity: "base" }));
+}
 
 const fetchJSON = (path) => fetch("/jf" + path).then((r) => (r.ok ? r.json() : null)).catch(() => null);
 

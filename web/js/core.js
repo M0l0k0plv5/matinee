@@ -583,7 +583,7 @@ function metaLine(it) {
   if (it.Type === "Series" && it.ChildCount) parts.push(it.ChildCount > 1 ? t("seasons", { n: it.ChildCount }) : t("season"));
   if (it.Type === "BoxSet" && it.ChildCount) parts.push(it.ChildCount > 1 ? t("movies", { n: it.ChildCount }) : t("movie"));
   if (it.CommunityRating) parts.push(`★ ${it.CommunityRating.toFixed(1)}`);
-  if (it.Genres?.length) parts.push(esc(it.Genres.slice(0, 3).join(", ")));
+  if (it.Genres?.length) parts.push(esc(genreNames(it.Genres).slice(0, 3).join(", ")));
   // only the full item from a detail page carries People
   const directors = (it.People || []).filter((p) => p.Type === "Director").slice(0, 2).map((p) => p.Name);
   if (directors.length) parts.push(t("directedBy", { names: esc(directors.join(", ")) }));

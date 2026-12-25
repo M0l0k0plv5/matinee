@@ -569,18 +569,19 @@ const views = {
     let q = `/Items?userId=${USER}&parentId=${id}&Recursive=true&IncludeItemTypes=${include}&SortBy=${sort},SortName`
       + `&SortOrder=${sort === "SortName" ? "Ascending" : "Descending"}&${FIELDS}`;
     if (unplayed) q += "&Filters=IsUnplayed";
-    if (genre) q += `&GenreIds=${genre}`;
-    const cached = libCache.get(q);
     if (!genreCache.has(id)) genreCache.set(id, boxsets ? { Items: [] } : await api(`/Genres?userId=${USER}&parentId=${id}&SortBy=SortName`));
+    const genres = genresOf(genreCache.get(id).Items);
+    const chosen = genres.find((g) => g.val === genre);
+    if (chosen) q += `&GenreIds=${chosen.ids.join(",")}`; // any of them, as Jellyfin takes several
+    const cached = libCache.get(q);
     const res = cached ? { Items: cached.items, TotalRecordCount: cached.items.length } : await api(`${q}&Limit=${LIB_FIRST}`);
-    const genres = genreCache.get(id);
 
     const chip = (opt, val, label, on) =>
       `<div class="chip f${on ? " sel" : ""}" tabindex="-1" data-k="opt-${esc(opt)}-${esc(val)}" data-action="libopt" data-opt="${esc(opt)}" data-val="${esc(val)}">${esc(label)}</div>`;
     const sorts = SORTS.map(([v, l]) => chip("sort", v, t(l), sort === v)).join("");
     const filters = chip("unplayed", "", t("all"), !unplayed) + chip("unplayed", "1", t("unwatched"), unplayed);
-    const genreChips = genres.Items.length
-      ? chip("genre", "", t("allGenres"), !genre) + genres.Items.map((g) => chip("genre", g.Id, g.Name, genre === g.Id)).join("") : "";
+    const genreChips = genres.length
+      ? chip("genre", "", t("allGenres"), !chosen) + genres.map((g) => chip("genre", g.val, g.name, g === chosen)).join("") : "";
     const bar = `<section class="row bar"><div class="strip">${sorts}<span class="sep"></span>${filters}</div></section>`
       + (genreChips ? `<section class="row bar"><div class="strip">${genreChips}</div></section>` : "");
     const grid = res.Items.length ? `<div class="grid library-grid">${res.Items.map((it) => card(it)).join("")}</div>`

@@ -1716,7 +1716,7 @@ sys.dont_write_bytecode = True
 sys.path.insert(0, sys.argv[1])
 from backend import handoff, tv
 
-tv.own_channels = lambda: [{"id": "own-g-action", "name": "Action"}]
+tv.own_channels = lambda: [{"id": "own-g-action", "genre": "Action"}]
 # a kind of video, a programme and a live channel from elsewhere, one's own channel gone, one's own channel there
 asks = [{"kind": "web", "id": "abcdefghijk", "title": "T"},
         {"kind": "tv", "item": {"id": "x", "title": "T", "channel": "C", "url": "https://a.example/v.mp4"}},

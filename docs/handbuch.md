@@ -150,7 +150,8 @@ Unten liegen die Kacheln, darüber zeigt ein Regal, was in der gewählten Kachel
 ## Filme und Serien
 
 - **Bibliotheken** oben auf der Startseite: sortieren (A–Z, neu hinzugefügt, Jahr, Bewertung), nur Ungesehenes,
-  nach Genre filtern. Matinee merkt sich die Auswahl.
+  nach Genre filtern. Matinee merkt sich die Auswahl. Genres erscheinen in der Sprache von Matinee, auch wenn die
+  Bibliothek sie mal deutsch, mal englisch nennt.
 - **Weiterschauen:** Angefangenes, danach die nächste Folge jeder Serie, die du schaust.
 - **Meine Liste:** OK gedrückt halten auf einem Titel, oder der Knopf auf seiner Seite.
 - **Sender:** Matinee macht aus deiner Bibliothek Fernsehsender, zum Beispiel nach Genre oder Jahrzehnt, mit
