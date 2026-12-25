@@ -134,6 +134,32 @@ class Stall:
         return True
 
 
+class Halts:
+    """Says in the log when and why the picture stood, for whoever looks for the reason later: paused (with the mouse or
+    a key), waiting for the stream, or neither. Looks once a second, changes nothing."""
+
+    def __init__(self):
+        self.why = self.since = self.pos = None
+        self.moved = time.monotonic()
+
+    def look(self, mpv, pos, messages=()):
+        now, props = time.monotonic(), mpv.props
+        if pos != self.pos:
+            self.pos, self.moved = pos, now
+        why = (None if pos is None or props.get("eof-reached") else "Paused" if props.get("pause")
+               else "Waiting for the stream" if props.get("paused-for-cache")
+               else "Standing for no known reason" if now - self.moved >= 3 else None)
+        if why == self.why:
+            return
+        if self.why:
+            print(f"Went on after {now - self.since:.0f} s ({self.why.lower()})", file=sys.stderr)
+        self.why, self.since = why, now
+        if why:
+            by = (" with the mouse" if "kino-mouse" in messages else " with a key") if why == "Paused" else ""
+            print(f"{why}{by} at {pos:.0f} s, {mpv.get('demuxer-cache-duration') or 0:.0f} s loaded, "
+                  f"{(mpv.get('cache-speed') or 0) / 125000:.1f} Mbit/s", file=sys.stderr)
+
+
 class Player(Tracks):
     def __init__(self):
         self.proc = None
@@ -388,7 +414,7 @@ class Player(Tracks):
         mpv = self.connect(proc, sock_path)  # connect first so an early key press is not lost
         try:
             if mpv:
-                mpv.observe("pause", "eof-reached", "volume", "sub-delay")
+                mpv.observe("pause", "paused-for-cache", "eof-reached", "volume", "sub-delay")
                 mpv.command("set_property", "user-data/kino/ui", panel_texts())
                 mpv.command("set_property", "user-data/kino/subsearch", True)  # "Find Subtitles…" in the info panel
                 self.load(mpv, p)
@@ -405,7 +431,7 @@ class Player(Tracks):
         auto = 0             # episodes started automatically since the last key press
         asked = None         # when "Still watching?" was asked
         paused_since = None
-        stall = Stall()
+        stall, halts = Stall(), Halts()
         while proc.poll() is None and mpv:
             try:
                 mpv.wait(1)
@@ -437,6 +463,7 @@ class Player(Tracks):
             self.note_quiet(mpv.events)
             mpv.events.clear()
             try:
+                halts.look(mpv, pos, messages)
                 for kind, index in tracks_wanted:  # chosen with Jellyfin's remote control (remote_command)
                     self.remote_track(mpv, p, kind, index)
                 for args in subs_wanted:  # the info panel's "Find Subtitles…" (kino.lua): the server asked aside
@@ -581,7 +608,7 @@ class Player(Tracks):
         mpv = self.connect(proc, sock_path)
         try:
             if mpv:
-                mpv.observe("pause", "eof-reached", "volume")
+                mpv.observe("pause", "paused-for-cache", "eof-reached", "volume")
                 mpv.command("enable_event", "end-file")
                 mpv.command("set_property", "force-media-title", p["title"])
                 mpv.command("set_property", "user-data/kino/ui", panel_texts())
@@ -605,7 +632,7 @@ class Player(Tracks):
                 pass
         played = False  # since the last load: a stream that never played is broken, not broken off
         own_failed = 0  # programmes of one's own channel that could not be played, one after another
-        stall = Stall()
+        stall, halts = Stall(), Halts()
         while proc.poll() is None and mpv:
             try:
                 mpv.wait(1)
@@ -623,6 +650,7 @@ class Player(Tracks):
             mpv.events.clear()
             try:
                 pos = mpv.get("time-pos")
+                halts.look(mpv, pos, messages)
                 if pos is not None:  # at the end too: where it ended is where it was
                     played = played or not mpv.props.get("eof-reached")
                     watched.update(pos=pos, duration=mpv.get("duration") or watched["duration"])

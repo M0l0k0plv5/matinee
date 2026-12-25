@@ -840,6 +840,7 @@ mp.add_key_binding(nil, "click", function()
         return
     end
     if mp.get_time() - panel_clicked < 0.6 then return end -- the second click of one on the panel
+    mp.commandv("script-message", "kino-mouse") -- for the log: whose pause it was
     mp.command("cycle pause") -- played on while seeking with the keys: there first (see "pause" above)
     show_bar()
 end)
@@ -912,4 +913,45 @@ mp.observe_property("mouse-pos", "native", function(_, m)
         preview_hide()
     end
     draw_bar()
+end)
+
+-- The picture stands and nobody paused it (the stream comes too slowly, a long seek): after a second a ring of dots
+-- turns in the middle, so that it is seen to be waited for. Not before the first picture, where Matinee's page is.
+local ring = mp.create_osd_overlay("ass-events")
+ring.res_x, ring.res_y, ring.z = 1920, 1080, 1
+local ring_timer, ring_step, seen = nil, 0, false
+local RING_DOTS = 8
+
+local function draw_ring()
+    ring_step = (ring_step + 1) % RING_DOTS
+    local out = { shape("60", "000000", pill(900, 480, 120, 120)) }
+    for i = 0, RING_DOTS - 1 do
+        local a, behind = 2 * math.pi * i / RING_DOTS, (ring_step - i) % RING_DOTS -- the brightest leads, a tail after it
+        out[#out + 1] = shape(string.format("%02X", math.min(210, behind * 30)), "FFFFFF",
+            pill(960 + 36 * math.sin(a) - 6, 540 - 36 * math.cos(a) - 6, 12, 12))
+    end
+    ring.data = table.concat(out, "\n")
+    ring:update()
+end
+
+local function ring_look()
+    local waits = seen and not quitting and mp.get_property_native("core-idle") and not mp.get_property_native("pause")
+        and not mp.get_property_native("eof-reached") and not mp.get_property_native("idle-active")
+    if waits and not ring_timer then
+        ring_timer = mp.add_timeout(1, function()
+            draw_ring()
+            mp.set_property_native("user-data/kino/waiting", true)
+            ring_timer = mp.add_periodic_timer(0.1, draw_ring)
+        end)
+    elseif not waits and ring_timer then
+        ring_timer:kill()
+        ring_timer = nil
+        ring:remove()
+        mp.set_property_native("user-data/kino/waiting", false)
+    end
+end
+for _, prop in ipairs({ "core-idle", "pause", "eof-reached", "idle-active" }) do mp.observe_property(prop, "bool", ring_look) end
+mp.register_event("playback-restart", function()
+    seen = true
+    ring_look()
 end)

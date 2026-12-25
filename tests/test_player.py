@@ -263,6 +263,26 @@ class PlayerStreamSilentTest(PlayerBase):
         wait_for(lambda: self.status()["itemId"] == "e12", timeout=20, msg="the next episode after the real end")
         self.assertTrue(self.mock.lib.userdata["e11"]["Played"])
 
+    def test_waiting_is_seen_and_noted(self):
+        """The picture stood with nothing on it, and nothing in the log said why."""
+        self.mock.stream_drip = self.video.stat().st_size // 400  # comes too slowly: not loaded again, only waited for
+        self.stand("m1")
+        waiting = lambda: self.backend.mpv("get_property", "user-data/kino/waiting")
+        wait_for(waiting, timeout=5, msg="the ring")
+        wait_for(lambda: "Waiting for the stream at" in self.backend.logtext(), timeout=5, msg="noted")
+        self.backend.mpv("set_property", "pause", True)
+        wait_for(lambda: not waiting(), timeout=5, msg="paused by hand: no ring")
+
+    def test_whose_pause_it_was_is_noted(self):
+        self.play("m1", resume=False)
+        self.key("PLAY")
+        wait_for(lambda: "Paused with a key at" in self.backend.logtext(), timeout=5, msg="the remote's")
+        self.assertFalse(self.backend.mpv("get_property", "user-data/kino/waiting"), "no ring on a pause")
+        self.key("PLAY")
+        wait_for(lambda: "(paused)" in self.backend.logtext(), timeout=5, msg="played on")
+        self.key("MBTN_LEFT")
+        wait_for(lambda: "Paused with the mouse at" in self.backend.logtext(), timeout=5, msg="a click's")
+
     def test_silent_again_it_is_loaded_again(self):
         self.stand("m1")
         wait_for(lambda: len(self.starts()) >= 3, timeout=60, msg="tried more than once")
