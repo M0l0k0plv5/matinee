@@ -2188,6 +2188,23 @@ class UiTest(UiBase):
         self.b.wait_js("current.name === 'library'", msg="a click held a while is a click all the same")
         self.assertTrue(self.b.js("$('#options').hidden"), "no options from holding")
 
+    def test_nothing_is_marked_with_the_mouse(self):
+        """A press dragged over the page marked the titles and posters, and Ctrl+A the whole of it."""
+        self.b.js("render({ name: 'home' })")
+        self.b.wait_js("document.querySelector('#view img') && document.querySelector('#view').innerText.trim().length > 20", msg="home")
+        # from the first letter of a heading to beyond the last one's row, as a hand slipping while it clicks
+        x, y = self.b.js("(() => { const r = [...document.querySelectorAll('#view h1, #view h2, #view h3')].find((h) => h.innerText.trim() && "
+                         "h.getBoundingClientRect().top > 0).getBoundingClientRect(); return [r.x + 2, r.y + r.height / 2]; })()")
+        for kind, dx, dy, button in (("mouseMoved", 0, 0, "none"), ("mousePressed", 0, 0, "left"), ("mouseMoved", 200, 5, "left"),
+                                     ("mouseMoved", 500, 250, "left"), ("mouseReleased", 500, 250, "left")):
+            self.b.call("Input.dispatchMouseEvent", type=kind, x=x + dx, y=y + dy, button=button, buttons=int(button == "left"),
+                        clickCount=int(kind != "mouseMoved"))
+        self.assertEqual(self.b.js("getSelection().toString()"), "", "dragged over")
+        self.b.js("document.execCommand('selectAll')")
+        self.assertEqual(self.b.js("getSelection().toString()"), "", "all of it")
+        self.assertEqual(self.b.js("getComputedStyle(document.querySelector('#view img')).webkitUserDrag"), "none", "no poster on the pointer")
+        self.b.call("Input.dispatchMouseEvent", type="mouseMoved", x=5, y=5, button="none")
+
     def test_a_row_turned_with_the_mouse(self):
         """Over a row that goes on beyond the screen: › at its end turns a page of it, ‹ back; the page stays."""
         self.list_row()  # the movies added lately: more than fit

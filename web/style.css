@@ -1,4 +1,8 @@
 * { box-sizing: border-box; }
+/* nothing to mark or to drag off with a mouse, as in any program: a press that slipped marked the whole page */
+html { -webkit-user-select: none; user-select: none; }
+input, textarea { -webkit-user-select: text; user-select: text; }
+img, a { -webkit-user-drag: none; }
 html, body { margin: 0; height: 100%; background: var(--bg); color: var(--text); overflow: hidden; }
 /* Allo turns -> and => into arrows as one types (its contextual alternates): never in titles and descriptions */
 body { font-family: var(--font); font-weight: var(--w-regular); font-variant-ligatures: no-contextual; cursor: none; -webkit-font-smoothing: antialiased; }
