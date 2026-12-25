@@ -236,6 +236,136 @@ class PlayerEarlyStopTest(PlayerBase):
         self.assertLess(self.pos(), 1.5, "from the start")
 
 
+class PlayerStreamSilentTest(PlayerBase):
+    """A stream that falls silent, its connection left open: the picture stands, and mpv alone would wait for ever."""
+    env = {"KINO_STALL_AFTER": "2"}
+
+    def stand(self, item="e11"):
+        """Play until the stream has fallen silent halfway; where the picture stands."""
+        self.mock.stream_silent = self.video.stat().st_size // 2
+        self.play(item, resume=False)
+        wait_for(lambda: self.backend.mpv("get_property", "paused-for-cache"), timeout=30, msg="run dry")
+        at = self.pos()
+        self.assertLess(at, VIDEO_SECONDS - 5)
+        return at
+
+    def starts(self):
+        return [b["ItemId"] for b in self.mock.reports_for("/Playing")]
+
+    def test_goes_on_there_by_itself(self):
+        at = self.stand()
+        self.mock.stream_silent = 0  # only the old connection is dead
+        wait_for(lambda: len(self.starts()) >= 2, timeout=20, msg="loaded again")
+        again = self.mock.reports_for("/Playing")[1]
+        self.assertEqual(again["ItemId"], "e11")
+        self.assertAlmostEqual(again["PositionTicks"] / TICKS, max(0, at - 3), delta=1)
+        self.assertIn("Stream stands still", self.backend.logtext())
+        wait_for(lambda: self.status()["itemId"] == "e12", timeout=20, msg="the next episode after the real end")
+        self.assertTrue(self.mock.lib.userdata["e11"]["Played"])
+
+    def test_silent_again_it_is_loaded_again(self):
+        self.stand("m1")
+        wait_for(lambda: len(self.starts()) >= 3, timeout=60, msg="tried more than once")
+        self.assertTrue(self.status()["playing"])
+        self.mock.stream_silent = 0
+        self.wait_stopped(timeout=40)
+        self.assertIsNone(self.status()["error"])
+        self.assertTrue(self.mock.lib.userdata["m1"]["Played"], "then to its end")
+
+    def test_paused_by_hand_it_is_left_alone(self):
+        self.play("m1", resume=False)
+        self.key("PLAY")
+        self.assertTrue(self.backend.mpv("get_property", "pause"))
+        at = self.pos()
+        time.sleep(6)
+        self.assertEqual(self.starts(), ["m1"], "not loaded again")
+        self.assertTrue(self.backend.mpv("get_property", "pause"), "still paused")
+        self.assertAlmostEqual(self.pos(), at, delta=0.1)
+
+    def test_paused_while_it_stands_it_stays_paused(self):
+        self.stand("m1")
+        self.backend.mpv("set_property", "pause", True)
+        self.mock.stream_silent = 0
+        time.sleep(8)
+        self.assertTrue(self.backend.mpv("get_property", "pause"), "whatever was loaded meanwhile")
+
+    def test_stopped_by_hand_it_stays_stopped(self):
+        self.stand("m1")
+        self.key("GO_BACK")
+        self.wait_stopped()
+        self.mock.stream_silent = 0
+        time.sleep(6)
+        self.assertFalse(self.status()["playing"], "not started again")
+        self.assertIsNone(self.status()["error"])
+        self.assertEqual(self.starts(), ["m1"])
+
+    def test_stopped_while_kino_waits_it_stays_stopped(self):
+        self.stand("m1")
+        wait_for(lambda: "Stream stands still" in self.backend.logtext(), timeout=15, msg="noticed")
+        self.key("GO_BACK")
+        self.wait_stopped()
+        self.mock.stream_silent = 0
+        time.sleep(6)
+        self.assertFalse(self.status()["playing"], "not started again")
+        self.assertIsNone(self.status()["error"])
+
+    def test_one_that_comes_slowly_is_left_to_fill_up(self):
+        self.mock.stream_drip = self.video.stat().st_size // 400
+        self.stand("m1")
+        time.sleep(6)
+        self.assertNotIn("stands still", self.backend.logtext())
+        self.assertEqual(self.starts(), ["m1"])
+
+
+class StallTest(unittest.TestCase):
+    """How long a stream standing still is tried (video_player.Stall), against an mpv of a few values."""
+
+    def test_the_time_to_give_up(self):
+        code = """
+import time
+from backend.video_player import RECONNECT_FOR, Stall
+class Mpv:
+    props, cache = {}, {"cache-end": 60, "total-bytes": 1}
+    def get(self, prop): return self.cache
+mpv, stall, now = Mpv(), Stall(), [1000.0]
+time.monotonic = lambda: now[0]
+def stand(pos):
+    stall.stands(mpv, pos)  # there now
+    stall.stands(mpv, pos)  # what it has in hand, noted
+    now[0] += 13
+    assert stall.stands(mpv, pos), pos
+    return stall.until
+first = stand(50)
+assert stand(47) == first, "loaded again and standing there again: the same time"
+stall.stands(mpv, 90)
+now[0] += RECONNECT_FOR + 60
+assert stand(50) > now[0], "played on since: a new time, not one long over"
+mpv.props = {"pause": True}
+stall.stands(mpv, 50)
+now[0] += 1000
+assert not stall.stands(mpv, 50), "paused by hand"
+mpv.props = {}
+now[0] += 5
+stall.stands(mpv, 50)
+now[0] += 5
+assert not stall.stands(mpv, 50), "played again a moment ago"
+print("fine")
+"""
+        r = subprocess.run([sys.executable, "-c", code], cwd=ROOT, capture_output=True, text=True,
+                           env={**os.environ, "HOME": temp_dir("kino-stall-"), "XDG_RUNTIME_DIR": temp_dir("kino-run-")})
+        self.assertEqual(r.stdout.strip(), "fine", r.stderr[-2000:])
+
+
+class PlayerSilentForGoodTest(PlayerBase):
+    env = {"KINO_STALL_AFTER": "2", "KINO_RECONNECT_FOR": "8"}
+
+    def test_gives_up_and_says_so(self):
+        self.mock.stream_silent = self.video.stat().st_size // 2
+        self.play("m1", resume=False)
+        self.wait_stopped(timeout=90)
+        self.assertEqual(self.status()["error"], "connection", "the UI says what happened")
+
+
 class PlayerServerStaysAwayTest(PlayerBase):
     env = {"KINO_RECONNECT_FOR": "3"}
 

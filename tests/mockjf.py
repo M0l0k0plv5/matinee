@@ -290,6 +290,8 @@ class MockJellyfin:
         self.stream_rate = 0      # bytes per second for /stream, 0 = as fast as possible
         self.stream_burst = 0     # bytes sent at once before stream_rate applies, as buffers and shapers let through
         self.stream_cut = 0       # mpv's next /stream breaks off after this many bytes, and the server goes away
+        self.stream_silent = 0    # mpv's /stream sends nothing past this byte, its connection left open, until 0 again
+        self.stream_drip = 0      # but this many every half second, far too few to play on
         self.hls_path = None      # what a transcode delivers (a TS file)
         self.image = None         # (item id, image kind) → PNG instead of the plain colours, None for those
         self.images_down = False  # every picture answered with 500, as a server not reachable yet
@@ -593,6 +595,18 @@ class MockHandler(BaseHTTPRequestHandler):
                         time.sleep(0.05)
                     m.stop()
                     return
+                if m.stream_silent and not self.headers.get("User-Agent", "").startswith("Python"):
+                    first = int(rng.group(1)) if rng else 0
+                    if first < m.stream_silent < first + len(part):
+                        self.wfile.write(part[:m.stream_silent - first])
+                        self.wfile.flush()
+                        at = m.stream_silent - first
+                        while True:  # as a line gone dead: this connection never says another word
+                            time.sleep(0.5)
+                            if m.stream_drip:  # or hardly any
+                                self.wfile.write(part[at:at + m.stream_drip])
+                                self.wfile.flush()
+                                at += m.stream_drip
                 if not m.stream_rate:
                     self.wfile.write(part)
                 burst = m.stream_burst if m.stream_rate else 0

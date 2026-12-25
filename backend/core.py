@@ -97,6 +97,10 @@ END_FILE_WAIT = 3  # seconds the music waits at most, at a new playlist position
 # (it says so at once mostly; on a busy computer it came after more than a second, and an episode heard to its end
 # stayed unheard)
 RECONNECT_EVERY = 3
+# A stream can also fall silent without breaking off (the line gone quiet, the server holding it open): the picture
+# stands, nothing more arrives, and mpv waits a minute or for ever. After STALL_AFTER seconds of that (twice as long
+# where Jellyfin converts, which takes a moment after a jump) it is loaded again from there. Never while paused.
+STALL_AFTER = float(os.environ.get("KINO_STALL_AFTER", "12"))
 RECONNECT_FOR = float(os.environ.get("KINO_RECONNECT_FOR", str(10 * 60)))
 
 
