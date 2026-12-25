@@ -2718,7 +2718,7 @@ class UiMenuTest(UiBase):
         self.assertNotIn("Bluetooth", on, "no Bluetooth box where Matinee cannot pair anything (a Mac)")
         self.assertIn("<h3>Tailscale</h3>", on)
         self.assertIn("Connected<span>via nas</span>", on)
-        self.assertIn("3 of 4 online", on)
+        self.assertNotIn("3 of 4", on, "the other devices may be somebody else's: only under System")
         off = html("{ state: 'Stopped' }")
         self.assertIn("dot down", off)
         self.assertNotIn("online", off)

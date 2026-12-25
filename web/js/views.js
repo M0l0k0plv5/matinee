@@ -270,7 +270,8 @@ function shelfHtml(id, data) {
 }
 
 // Above the settings in the main menu: is each server there, what is connected by Bluetooth (with its battery; only
-// where Matinee pairs them), Tailscale, and Matinee's version and whether it is up to date; the weather is up by the time
+// where Matinee pairs them), whether Tailscale is connected (not how many devices are online: a TV looked after for the
+// family is among somebody else's), and Matinee's version and whether it is up to date; the weather is up by the time
 // (deviceStage)
 function statusHtml({ title, o }) {
   const panel = (name, lines, logo = "") => `<div class="panel"><h3>${logo}${esc(name)}</h3>${lines.join("")}</div>`;
@@ -281,7 +282,7 @@ function statusHtml({ title, o }) {
     : [line(`<span>${t("btNothing")}</span>`)]));
   const ts = o.tailscale;
   if (ts) panels.push(panel("Tailscale", [line(`${t(tsState(ts))}${ts.exit ? `<span>${esc(t("tsVia", { name: ts.exit }))}</span>` : ""}`,
-    ts.state === "Running" ? "ok" : "down"), ...(ts.state === "Running" ? [line(`<span>${t("tsOnline", { n: ts.online, of: ts.peers })}</span>`)] : [])]));
+    ts.state === "Running" ? "ok" : "down")]));
   const up = o.update, [state, dot] = !up ? ["kinoVersion", ""] : up.error ? ["updateUnknown", "down"] : up.behind ? ["updateReady", "new"]
     : ["updateCurrent", "ok"];
   // an update: how much it brings and from when, below what is installed
