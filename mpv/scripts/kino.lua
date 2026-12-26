@@ -172,6 +172,7 @@ local function hide_bar()
     hover_end()
     if bar_timer then bar_timer:kill() bar_timer = nil end
     bar:remove()
+    mp.set_property_native("user-data/kino/bar", false)
 end
 
 local function show_bar(seconds)
@@ -179,6 +180,7 @@ local function show_bar(seconds)
     bar_until = mp.get_time() + (seconds or 3)
     draw_bar()
     if bar_timer then return end
+    mp.set_property_native("user-data/kino/bar", true)
     bar_timer = mp.add_periodic_timer(0.25, function()
         if mp.get_time() > bar_until and not mp.get_property_native("pause") then hide_bar() else draw_bar() end
     end)
@@ -550,6 +552,7 @@ local function panel_close()
     if P.tick then P.tick:kill() P.tick = nil end
     panel:remove()
     mp.set_property("user-data/kino/panel", "")
+    if mp.get_property_native("pause") then show_bar() end -- paused meanwhile: seen to be, not a frozen picture
 end
 
 local function panel_key(what)
@@ -623,9 +626,9 @@ local function fade_quit()
     if scrub_to then scrub_cancel() end
     preview_hide()
     if volume_end then volume_end() end
+    quitting = true
     hide_bar()
     panel_close()
-    quitting = true
     fade(0, 1, 0.4, function() mp.command("quit") end)
 end
 mp.register_script_message("kino-quit", fade_quit)

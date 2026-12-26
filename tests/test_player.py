@@ -674,6 +674,24 @@ class PlayerPauseTest(PlayerBase):
                 time.sleep(0.1)
                 self.assertEqual(self.backend.mpv("get_property", "pause"), paused, key)
 
+    def test_paused_in_the_info_panel_the_bar_is_there_after_it(self):
+        """Paused with the panel open, nothing was on the picture once the panel had gone: it looked frozen."""
+        bar = lambda: self.backend.mpv("get_property", "user-data/kino/bar")
+        self.play("m1", resume=False)
+        self.key("MENU")
+        self.key("SPACE")
+        self.assertTrue(self.backend.mpv("get_property", "pause"))
+        self.assertEqual(self.panel(), "info")
+        self.assertFalse(bar(), "the panel alone")
+        self.key("GO_BACK")
+        self.assertEqual(self.panel(), "")
+        self.assertTrue(bar(), "the bar says that it is paused")
+        self.key("SPACE")
+        wait_for(lambda: not bar(), timeout=6, msg="played on, it goes")
+        self.key("MENU")
+        self.key("GO_BACK")
+        self.assertFalse(bar(), "playing: the picture alone")
+
 
 class PlayerGameControllerTest(PlayerBase):
     """An Xbox controller while a video plays: its keys go to mpv, pressed and let go apart (a held key repeats)."""
