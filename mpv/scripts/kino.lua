@@ -919,10 +919,10 @@ mp.observe_property("mouse-pos", "native", function(_, m)
 end)
 
 -- The picture stands and nobody paused it (the stream comes too slowly, a long seek): after a second a ring of dots
--- turns in the middle, so that it is seen to be waited for. Not before the first picture, where Matinee's page is.
+-- turns in the middle, so that it is seen to be waited for. Before the first picture too: the window is black there.
 local ring = mp.create_osd_overlay("ass-events")
 ring.res_x, ring.res_y, ring.z = 1920, 1080, 1
-local ring_timer, ring_step, seen = nil, 0, false
+local ring_timer, ring_step = nil, 0
 local RING_DOTS = 8
 
 local function draw_ring()
@@ -938,7 +938,7 @@ local function draw_ring()
 end
 
 local function ring_look()
-    local waits = seen and not quitting and mp.get_property_native("core-idle") and not mp.get_property_native("pause")
+    local waits = not quitting and mp.get_property_native("core-idle") and not mp.get_property_native("pause")
         and not mp.get_property_native("eof-reached") and not mp.get_property_native("idle-active")
     if waits and not ring_timer then
         ring_timer = mp.add_timeout(1, function()
@@ -954,7 +954,4 @@ local function ring_look()
     end
 end
 for _, prop in ipairs({ "core-idle", "pause", "eof-reached", "idle-active" }) do mp.observe_property(prop, "bool", ring_look) end
-mp.register_event("playback-restart", function()
-    seen = true
-    ring_look()
-end)
+mp.register_event("playback-restart", ring_look)

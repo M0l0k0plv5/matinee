@@ -13,13 +13,13 @@ import urllib.request
 import uuid
 
 from . import core, display
-from .core import (ASK_TIMEOUT, CUT_OFF_MARGIN, PAUSE_LIMIT,
-    RECONNECT_EVERY, RECONNECT_FOR, ROOT, RUNTIME, STALL_AFTER, state, t, TICKS, TRACK_LANGS,
+from .core import (ASK_TIMEOUT, CUT_OFF_MARGIN, LIVE_START_LIMIT, PAUSE_LIMIT,
+    RECONNECT_EVERY, RECONNECT_FOR, ROOT, RUNTIME, STALL_AFTER, START_LIMIT, state, t, TICKS, TRACK_LANGS,
     WEB, write_private)
 from .jellyfin_api import jf, log_failure
 from .desktop import focus_player, focus_ui, mpris_script, natural_scroll
 from .sound import audio_delay, audio_output, volume_keys
-from .playback import about_item, panel_texts, prepare, remember_early
+from .playback import about_item, measure_bandwidth, panel_texts, prepare, remember_early
 from .preferences import movie_sound, quiet_sound, save_settings, setting, SUB_BOX, SUB_SCALE
 from .display import match_rate, switch_mode
 from .mpv_ipc import Mpv, osd_text
@@ -145,6 +145,57 @@ class Stall:
         return True
 
 
+class Start:
+    """Judges a stream that was loaded and shows no picture. mpv does not say whether anything of it has come before the
+    file is open, and may wait for ever on a connection gone dead. So every STALL_AFTER seconds the same address is
+    tried beside it: it answers so fast that the beginning would long be here, or not at all, and it is loaded again;
+    a line that is only slow is left to it. Where that says nothing (Jellyfin converting), the time alone counts, from
+    the last bit that came."""
+    ENOUGH = 100_000_000  # bits that could have come meanwhile: far more than any beginning of a file
+
+    def __init__(self):
+        self.tries = 0  # how often it was loaded in vain, one time after another
+        self.until = None  # until when to try, for one that has played before
+        self.loaded = None
+
+    def picture(self):
+        self.tries, self.until = 0, None
+
+    def hopeless(self, mpv, loaded, url=None, limit=START_LIMIT):
+        """loaded: when it was, by the monotonic clock; url: the address to try, None where that would say nothing."""
+        now = time.monotonic()
+        if loaded != self.loaded:
+            self.loaded = self.asked = self.came = loaded
+            self.line, self.told, self.got = [], False, None
+        waited = now - loaded
+        if waited < min(STALL_AFTER, limit):
+            return False
+        opened = mpv.get("file-format") is not None
+        if not self.told:
+            self.told = True
+            print(f"No picture yet after {waited:.0f} s, {'the file is open' if opened else 'nothing of the file has come'}",
+                  file=sys.stderr)
+        if opened or not url:  # what it still waits for is not this address (subtitles in files of their own)
+            got = (mpv.get("demuxer-cache-state") or {}).get("total-bytes")
+            if got != self.got:
+                self.got, self.came = got, now
+            return now - self.came >= limit
+        if self.line:
+            speed = self.line.pop()
+            print(f"The line to the stream meanwhile: {f'{speed / 1e6:.1f} Mbit/s' if speed else 'nothing comes'}", file=sys.stderr)
+            if not speed or speed * waited >= self.ENOUGH:
+                return True
+        if now - self.asked >= STALL_AFTER:
+            self.asked, line = now, self.line
+            threading.Thread(target=lambda: line.append(measure_bandwidth(url)), daemon=True).start()
+        return False
+
+
+def load_failed(mpv):
+    """Whether mpv said that it cannot play what was loaded (among the events not looked at yet)."""
+    return any(e.get("event") == "end-file" and e.get("reason") == "error" for e in mpv.events)
+
+
 class Halts:
     """Says in the log when and why the picture stood, for whoever looks for the reason later: paused (with the mouse or
     a key), waiting for the stream, or neither. Looks once a second, changes nothing."""
@@ -264,7 +315,7 @@ class Player(Tracks):
     def play(self, item_id, resume, at=None):
         # mpv starts empty and gets the file over IPC (see load), like every next episode: stream URLs
         # carry the access token and must not show up in the process list
-        self.run(item_id, lambda: prepare(item_id, resume, at), self.monitor, ["--idle=once", "--ytdl=no", *movie_sound()])
+        self.run(item_id, lambda: prepare(item_id, resume, at), self.monitor, ["--idle=yes", "--ytdl=no", *movie_sound()])
 
     def play_tv(self, item):
         """One of one's own channels live: what runs there now, where it is by now (own_tune); with --idle a programme
@@ -455,6 +506,7 @@ class Player(Tracks):
         try:
             if mpv:
                 mpv.observe("pause", "paused-for-cache", "eof-reached", "volume", "sub-delay")
+                mpv.command("enable_event", "end-file")  # a stream that cannot be played (load_failed)
                 mpv.command("set_property", "user-data/kino/ui", panel_texts())
                 mpv.command("set_property", "user-data/kino/subsearch", True)  # "Find Subtitles…" in the info panel
                 self.load(mpv, p)
@@ -471,17 +523,20 @@ class Player(Tracks):
         auto = 0             # episodes started automatically since the last key press
         asked = None         # when "Still watching?" was asked
         paused_since = None
-        stall, halts = Stall(), Halts()
+        stall, start, halts = Stall(), Start(), Halts()
         while proc.poll() is None and mpv:
             try:
                 mpv.wait(1)
                 pos = mpv.get("time-pos")
-                # not yet playing at the very start is no stall (mpv gives up by itself), after loading again it is
-                stalled = (pos is not None or p.get("reloaded")) and stall.stands(
-                    mpv, pos, STALL_AFTER * (1 if session["PlayMethod"] == "DirectPlay" else 2))
+                direct = session["PlayMethod"] == "DirectPlay"
+                stalled = pos is not None and stall.stands(mpv, pos, STALL_AFTER * (1 if direct else 2))
+                # no picture yet is no stall: it may only take its time
+                dead = pos is None and (load_failed(mpv) or start.hopeless(mpv, p["loaded"], p["url"] if direct else None))
             except (OSError, ValueError):
                 break
             if pos is not None:
+                start.picture()
+                self.first_picture(p, session)
                 session["PositionTicks"] = int(pos * TICKS)
                 session["IsPaused"] = bool(mpv.props.get("pause"))
                 self.add_late_sub(mpv, p)
@@ -536,8 +591,15 @@ class Player(Tracks):
                 slept = True
                 break
 
-            if not skip and (stalled or ended and self.cut_off(mpv, p, pos)):
-                loaded = self.reconnect(mpv, proc, p, session, stall.until if stalled else None)
+            if dead and not skip:
+                start.tries += 1
+                start.until = start.until or time.monotonic() + RECONNECT_FOR
+                if start.tries >= LOAD_TRIES and not p.get("played"):  # one that has played is worth more patience
+                    print(f"No picture after {start.tries} tries, stopping", file=sys.stderr)
+                    self.give_up(mpv, "failed")
+                    break
+            if not skip and (stalled or dead or ended and self.cut_off(mpv, p, pos)):
+                loaded = self.reconnect(mpv, proc, p, session, stall.until if stalled else start.until if dead else None)
                 if not loaded:
                     break
                 if loaded is p:  # it went on by itself meanwhile
@@ -669,14 +731,14 @@ class Player(Tracks):
                 pass
         played = False  # since the last load: a stream that never played is broken, not broken off
         own_failed = 0  # programmes of one's own channel that could not be played, one after another
-        stall, halts = Stall(), Halts()
+        stall, start, halts = Stall(), Start(), Halts()
         while proc.poll() is None and mpv:
             try:
                 mpv.wait(1)
             except (OSError, ValueError):
                 break
-            failed = any(e.get("event") == "end-file" and e.get("reason") == "error" for e in mpv.events)
-            stalled = False
+            failed = load_failed(mpv)
+            stalled = dead = False
             try:
                 volume_keys(mpv)
             except OSError:
@@ -691,9 +753,14 @@ class Player(Tracks):
                 halts.look(mpv, pos, messages)
                 if pos is not None:  # at the end too: where it ended is where it was
                     played = played or not mpv.props.get("eof-reached")
+                    start.picture()
                     watched.update(pos=pos, duration=mpv.get("duration") or watched["duration"])
                     stalled = stall.stands(mpv, pos)
                 self.live_info(mpv, p, live, guide)
+                if pos is None and not failed and not played:
+                    mine = p.get("own")  # of the library: its address can be tried, unless Jellyfin converts it
+                    dead = start.hopeless(mpv, p["loaded"], p["url"] if mine and mine["session"]["PlayMethod"] == "DirectPlay"
+                                          else None, LIVE_START_LIMIT if live and not mine else START_LIMIT)
                 if pos is not None and p.get("own"):
                     self.own_subtitles(mpv, p)
                 if "kino-sleep" in messages:
@@ -701,7 +768,8 @@ class Player(Tracks):
                     mpv.command("show-text", sleep_timer.label(), 2500)
                 if "kino-zap-next" in messages or "kino-zap-prev" in messages:
                     live = self.zap(mpv, p, live, 1 if "kino-zap-next" in messages else -1, guide)
-                    played, failed, own_failed = False, False, 0  # another channel: its own count
+                    played, failed, dead, own_failed = False, False, False, 0  # another channel: its own count
+                    start.tries = 0
                     watched.update(pos=None, duration=None)  # and its own place (a film of one's own channel had a length)
                 if sleep_timer.due() or (sleep_timer.at_end and mpv.props.get("eof-reached")):
                     if sleep_timer.due():
@@ -711,6 +779,10 @@ class Player(Tracks):
                     break
             except OSError:
                 break
+            if dead:
+                start.tries += 1
+                print(f"{p['title']}: no picture, try {start.tries}", file=sys.stderr)
+                failed = True  # a programme of one's own channel: the next one instead
             paused_since, too_long = self.long_pause(mpv, paused_since)
             ended = failed or mpv.props.get("eof-reached")
             if stalled or ended and played and self.broke_off(p, watched):
@@ -861,6 +933,7 @@ class Player(Tracks):
         mpv.props["eof-reached"] = False  # the end of the programme before is handled
         mpv.forget_later()
         mpv.command("set_property", "start", f"{p['start']:.1f}" if p["start"] else "none")
+        p["loaded"] = time.monotonic()
         mpv.command("loadfile", p["url"], "replace")
         mpv.command("set_property", "pause", False)
 
@@ -911,16 +984,23 @@ class Player(Tracks):
         return None, False
 
     def started(self, mpv, p, session):
-        """Wait until the file plays, then note the tracks mpv picked by itself, before anyone can change them."""
+        """Wait until the file plays, then note the tracks mpv picked by itself, before anyone can change them. One that
+        takes longer, or fails, is the loop's to judge (Start)."""
+        end = time.monotonic() + STALL_AFTER
         try:
-            for _ in range(600):
-                if mpv.get("time-pos") is not None:
-                    print(f"First picture {time.monotonic() - self.t0:.1f} s after OK ({session['PlayMethod']})", file=sys.stderr)
-                    break
+            while mpv.get("time-pos") is None:
+                if load_failed(mpv) or time.monotonic() > end:
+                    return
                 time.sleep(0.05)
         except OSError:
             return  # mpv has gone, the loop notices
+        self.first_picture(p, session)
         self.follow_tracks(mpv, p, session)
+
+    def first_picture(self, p, session):
+        if not p.get("shown"):
+            p["shown"] = p["played"] = True
+            print(f"First picture {time.monotonic() - self.t0:.1f} s after OK ({session['PlayMethod']})", file=sys.stderr)
 
     def update_offer(self, mpv, segs, pos, has_next, current, skipped):
         """Arm the OK key in mpv (kino.lua) for skipping and show a short hint; with skipintro "auto" an intro,
@@ -961,6 +1041,7 @@ class Player(Tracks):
         the same window. None when Back ended it meanwhile or the server stayed away (the UI says so). stalled: it
         did not break off but fell silent, until when to try (Stall); p itself when it went on by itself meanwhile."""
         pos = session["PositionTicks"] / TICKS
+        back = max(0, pos - 3) if p.get("shown") else pos  # never seen: where it was to begin
         print(f"Stream {'stands still' if stalled else 'broke off'} at {pos:.0f} s, waiting for the server", file=sys.stderr)
         try:
             tracks = {"aid": mpv.get("aid"), "sid": mpv.get("sid")}
@@ -982,7 +1063,7 @@ class Player(Tracks):
                 mpv.command("show-text", osd_text(t("lost")), 2000)
                 mpv.wait(1)
                 mpv.events.clear()
-                if stalled and stood is not None and mpv.get("time-pos") not in (None, stood):
+                if stalled and mpv.get("time-pos") not in (None, stood):
                     print("The stream went on by itself", file=sys.stderr)
                     mpv.command("show-text", "", 1)
                     return p
@@ -995,7 +1076,7 @@ class Player(Tracks):
                 again = prepare(p["item"]["Id"], resume=False)
             except Exception:
                 continue  # still away
-            again.update(start=int(max(0, pos - 3) * TICKS), note=None, reloaded=True)
+            again.update(start=int(back * TICKS), note=None, played=p.get("played"))
             # a file ending at the same place twice is that short (cut_off); one that only stood there says nothing of it
             again["cut_at"] = p.get("cut_at", -CUT_OFF_MARGIN * 2) if stalled else pos
             again["session"]["PositionTicks"] = again["start"]
@@ -1094,6 +1175,7 @@ class Player(Tracks):
         mpv.command("change-list", "sub-files", "clr", "")
         for u in p["subs"]:
             mpv.command("change-list", "sub-files", "append", u)
+        p["loaded"] = time.monotonic()
         mpv.command("loadfile", p["url"], "replace")
         mpv.command("set_property", "pause", False)
         if p.get("late_sub"):

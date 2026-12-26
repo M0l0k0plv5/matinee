@@ -101,6 +101,10 @@ RECONNECT_EVERY = 3
 # stands, nothing more arrives, and mpv waits a minute or for ever. After STALL_AFTER seconds of that (twice as long
 # where Jellyfin converts, which takes a moment after a jump) it is loaded again from there. Never while paused.
 STALL_AFTER = float(os.environ.get("KINO_STALL_AFTER", "12"))
+# One may also never begin. A line that is only slow is left to it; where nothing says whether anything comes (Jellyfin
+# converting), it is loaded again after START_LIMIT seconds without a picture, a channel live after LIVE_START_LIMIT.
+START_LIMIT = float(os.environ.get("KINO_START_LIMIT", "120"))
+LIVE_START_LIMIT = float(os.environ.get("KINO_LIVE_START_LIMIT", "30"))
 RECONNECT_FOR = float(os.environ.get("KINO_RECONNECT_FOR", str(10 * 60)))
 
 

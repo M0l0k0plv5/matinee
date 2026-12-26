@@ -304,7 +304,10 @@ class MockJellyfin:
         self.stream_cut = 0       # mpv's next /stream breaks off after this many bytes, and the server goes away
         self.stream_silent = 0    # mpv's /stream sends nothing past this byte, its connection left open, until 0 again
         self.stream_drip = 0      # but this many every half second, far too few to play on
+        self.stream_mute = 0      # mpv's next /stream requests that never get a word of an answer (Matinee's own do)
+        self.stream_errors = 0    # mpv's next /stream requests answered with 500
         self.hls_path = None      # what a transcode delivers (a TS file)
+        self.hls_delay = 0        # seconds until a transcode's first piece is there (a weak server converting 4K)
         self.image = None         # (item id, image kind) → PNG instead of the plain colours, None for those
         self.images_down = False  # every picture answered with 500, as a server not reachable yet
         self.trickplay_tile = None  # a JPEG of the pictures for seeking, sent for every tile (with lib.trickplay)
@@ -580,6 +583,14 @@ class MockHandler(BaseHTTPRequestHandler):
             return self.send_json({"Items": [lib.view(e) for e in eps]})
         if re.fullmatch(r"/Videos/[^/]+/stream", p):
             m.stream_requests += 1
+            if not self.headers.get("User-Agent", "").startswith("Python"):
+                if m.stream_errors > 0:
+                    m.stream_errors -= 1
+                    return self.send_json({"error": "broken"}, 500)
+                if m.stream_mute > 0:
+                    m.stream_mute -= 1
+                    time.sleep(300)
+                    return
             with open(m.video_path, "rb") as f:
                 data = f.read()
             rng = re.fullmatch(r"bytes=(\d+)-(\d*)", self.headers.get("Range", ""))
@@ -644,6 +655,7 @@ class MockHandler(BaseHTTPRequestHandler):
                                   f"#EXTINF:{lib.runtime_s},\nhls1/main/0.ts?{u.query}\n#EXT-X-ENDLIST\n",
                                   "application/vnd.apple.mpegurl")
         if re.fullmatch(r"/Videos/[^/]+/hls1/main/0\.ts", p):
+            time.sleep(m.hls_delay)
             with open(m.hls_path, "rb") as f:
                 return self.send_text(f.read(), "video/mp2t")
         if re.fullmatch(r"/Videos/[^/]+/[^/]+/Subtitles/\d+/Stream\.srt", p):

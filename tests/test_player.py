@@ -579,6 +579,91 @@ class PlayerNextEpisodeTest(PlayerBase):
         self.assertEqual(self.status()["error"], "failed", "the UI says so")
 
 
+class PlayerNoPictureTest(PlayerBase):
+    """A stream that never begins: seen to be waited for, loaded again, and given up with a word in the end."""
+    env = {"KINO_STALL_AFTER": "2"}
+
+    def begin(self, item="m1", resume=False):
+        self.assertEqual(self.backend.request("/play", {"itemId": item, "resume": resume})[0], 200)
+        wait_for(self.backend.mpv_socket, msg="mpv there")
+
+    def picture(self):
+        return self.backend.mpv("get_property", "time-pos") is not None
+
+    def test_a_dead_connection_is_made_anew(self):
+        self.mock.stream_mute = 1
+        self.begin()
+        wait_for(lambda: self.backend.mpv("get_property", "user-data/kino/waiting"), timeout=5, msg="the ring")
+        wait_for(self.picture, timeout=30, msg="a picture after all")
+        self.assertIn("No picture yet", self.backend.logtext())
+        self.wait_stopped(timeout=30)
+        self.assertIsNone(self.status()["error"])
+        self.assertTrue(self.mock.lib.userdata["m1"]["Played"])
+
+    def test_where_it_was_is_kept(self):
+        self.mock.lib.userdata["m1"]["PlaybackPositionTicks"] = 9 * TICKS
+        self.mock.stream_errors = 2
+        self.begin(resume=True)
+        wait_for(self.picture, timeout=30, msg="a picture after all")
+        self.assertEqual(self.mock.reports_for("/Playing")[-1]["PositionTicks"], 9 * TICKS, "not a little earlier each time")
+
+    def test_never_a_picture(self):
+        self.mock.stream_mute = 99
+        self.begin()
+        self.wait_stopped(timeout=90)
+        self.assertEqual(self.status()["error"], "failed", "the UI says so")
+
+    def test_refused_again_and_again(self):
+        self.mock.stream_errors = 99
+        self.begin()
+        self.wait_stopped(timeout=40)
+        self.assertEqual(self.status()["error"], "failed", "the UI says so")
+        self.assertLess(self.mock.stream_errors, 97, "tried more than once")
+
+    def test_stopped_by_hand(self):
+        self.mock.stream_mute = 99
+        self.begin()
+        time.sleep(3)
+        self.backend.mpv("keypress", "GO_BACK")
+        self.wait_stopped(timeout=15)
+        self.assertIsNone(self.status()["error"])
+
+
+class PlayerSlowStartTest(PlayerBase):
+    """What only takes its time to begin is left to it: a slow line, Jellyfin converting on a weak server, subtitles."""
+    speed = 1
+    conf = {"quality": "original"}
+    env = {"KINO_STALL_AFTER": "1"}
+
+    def begins(self, item, after, timeout=40):
+        self.assertEqual(self.backend.request("/play", {"itemId": item, "resume": False})[0], 200)
+        start = time.monotonic()
+        wait_for(lambda: self.backend.mpv_socket() and self.backend.mpv("get_property", "time-pos") is not None,
+                 timeout=timeout, msg="a picture")
+        self.assertGreater(time.monotonic() - start, after, "it did take its time")
+        wait_for(lambda: self.mock.reports_for("/Playing"), msg="start reported")
+        time.sleep(3)
+        self.assertEqual(len(self.mock.reports_for("/Playing")), 1, "not begun anew")
+
+    def test_a_slow_line(self):
+        self.mock.stream_rate = 700
+        self.begins("m1", 4)
+
+    def test_subtitles_that_come_slowly(self):
+        self.mock.subtitle_delay = 6
+        self.begins("m3", 4)
+
+
+class PlayerSlowConversionTest(PlayerSlowStartTest):
+    conf = {"quality": 2}
+    test_a_slow_line = test_subtitles_that_come_slowly = None
+
+    def test_a_conversion_that_takes_its_time(self):
+        self.mock.hls_delay = 8
+        self.begins("m1", 6)
+        self.assertEqual(len(self.mock.transcodes), 1)
+
+
 class StallTest(unittest.TestCase):
     """How long a stream standing still is tried (video_player.Stall), against an mpv of a few values."""
 

@@ -129,6 +129,17 @@ class OwnChannelsTest(unittest.TestCase):
         self.assertEqual(self.backend.request("/tv/own")[1]["lastLive"], "own-d-2010")
 
     @unittest.skipUnless(HAVE_MPV and HAVE_FFMPEG, "needs mpv and ffmpeg")
+    def test_a_programme_that_never_begins(self):
+        self.backend.stop()
+        self.backend = Backend(self.mock.url, mpv_dir=self.bin, env={"KINO_OWN_MIN": "4", "KINO_STALL_AFTER": "2"}).start()
+        self.mock.stream_mute = 1
+        self.assertEqual(self.backend.request("/tv/play", {"live": "own-g-action"})[0], 200)
+        wait_for(lambda: self.backend.mpv_socket() and self.backend.mpv("get_property", "time-pos") is not None, timeout=40,
+                 msg="the next one instead")
+        self.assertIn("a programme could not be played, the next one instead", self.backend.logtext())
+        self.assertIsNone(self.backend.request("/status")[1]["error"])
+
+    @unittest.skipUnless(HAVE_MPV and HAVE_FFMPEG, "needs mpv and ffmpeg")
     def test_watched_on_after_mpv_was_held_up(self):
         self.assertEqual(self.backend.request("/tv/play", {"live": "own-g-action"})[0], 200)
         wait_for(lambda: self.backend.mpv_socket() and self.backend.mpv("get_property", "time-pos") is not None, timeout=30, msg="mpv playing")
