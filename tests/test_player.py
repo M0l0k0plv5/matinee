@@ -660,6 +660,21 @@ class PlayerRemoteKeysTest(PlayerBase):
         self.backend.request("/sleep", {"mode": None})
 
 
+class PlayerPauseTest(PlayerBase):
+    """A pause is meant once, and seen to be one."""
+    speed = 1
+
+    def test_a_key_held_pauses_once(self):
+        self.play("m1", resume=False)
+        for key in ("SPACE", "XF86_PAUSE", "PLAYPAUSE", "PLAY", "ENTER"):
+            for paused in (True, False):
+                self.backend.mpv("keydown", key)
+                time.sleep(0.55)  # held: repeated some ten times
+                self.backend.mpv("keyup", key)
+                time.sleep(0.1)
+                self.assertEqual(self.backend.mpv("get_property", "pause"), paused, key)
+
+
 class PlayerGameControllerTest(PlayerBase):
     """An Xbox controller while a video plays: its keys go to mpv, pressed and let go apart (a held key repeats)."""
 
