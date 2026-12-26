@@ -820,7 +820,7 @@ mp.add_key_binding(nil, "click", function()
         if x then what, i = panel_at(x, y) end
         if what == "tab" then
             panel_still()
-            P.tab, P.row, P.top, P.find = i, 0, 1, false
+            P.tab, P.row, P.top, P.find, P.timing = i, 0, 1, false, false
             draw_panel()
         elseif what == "row" then
             P.row = i

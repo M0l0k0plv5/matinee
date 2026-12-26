@@ -1521,6 +1521,56 @@ class PlayerRealtimeTest(PlayerBase):
         self.assertEqual(len(list(self.backend.runtime.glob("kino-mpv-*.sock"))), 1)
 
 
+class PlayerPanelMouseTest(PlayerBase):
+    """The info panel with the mouse. Without a window mpv has no size and so no place for the pointer: kino.lua is
+    told one of 1920 × 1080, everything else is as it plays."""
+    speed = 1
+
+    @classmethod
+    def setUpClass(cls):
+        super().setUpClass()
+        lua = Path(cls.tmp) / "kino.lua"
+        lua.write_text(f"""local get = mp.get_property_number
+local size = {{ ["osd-width"] = 1920, ["osd-height"] = 1080 }}
+mp.get_property_number = function(name, default) return size[name] or get(name, default) end
+dofile([[{ROOT / 'mpv/scripts/kino.lua'}]])
+""")
+        mpv = cls.mpv_dir / "mpv"
+        mpv.write_text(mpv.read_text().replace(" --vo=null", f" --load-scripts=no --script='{lua}' --vo=null"))
+
+    def click(self, x, y):
+        self.backend.mpv("mouse", x, y)
+        self.key("MBTN_LEFT")
+
+    def click_tab(self, tab):
+        """On a tab by its name, where kino.lua draws it (panel_at)."""
+        names = ["Info", "Audio", "Subtitles"]
+        if len(self.backend.mpv("get_property", "chapter-list")) > 1:
+            names.insert(1, "Chapters")
+        before = names[:names.index(tab)]
+        self.click(86 + 40 + sum(len(n) * 15 + 56 for n in before) + 30, 50 + 60)
+        self.assertEqual(self.panel(), tab.lower())
+
+    def click_row(self, n):
+        self.click(86 + 200, 50 + 130 + 58 * (n - 1) + 29)
+
+    def test_a_tab_clicked_leaves_the_subtitle_timing(self):
+        self.play("e21", resume=False)
+        tracks = [t for t in self.backend.mpv("get_property", "track-list") if t["type"] == "sub"]
+        self.backend.mpv("set_property", "sid", tracks[0]["id"])
+        delay = lambda: round(self.backend.mpv("get_property", "sub-delay"), 1)
+        self.key("MENU")
+        self.click_tab("Subtitles")
+        self.click_row(1 + len(tracks) + 1)  # "Off", the subtitles, "Subtitle Timing…"
+        self.click_row(4)
+        self.assertEqual(delay(), 0.1, "in the timing: 0.1 s later")
+        self.click_tab("Info")
+        self.click_tab("Subtitles")
+        self.click_row(1)
+        self.assertEqual(delay(), 0.1, "not the timing's first step any more")
+        self.assertFalse(self.backend.mpv("get_property", "current-tracks/sub"), "the subtitles again, \"Off\" the first")
+
+
 class PlayerSkipIntroAutoTest(PlayerBase):
     """ "skipintro": "auto": an intro skipped by itself, once; going back into it offers it on OK."""
     speed = 1
