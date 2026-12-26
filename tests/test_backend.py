@@ -2374,6 +2374,7 @@ class LanguageTest(unittest.TestCase):
         self.assertEqual(self.page_lang(language=None, env={"LANG": "en_US.UTF-8", "LC_ALL": ""}), "en")
 
 
+
 class ServiceSetupTest(unittest.TestCase):
     """Navidrome and Audiobookshelf added, changed and removed from the settings while the backend runs."""
 

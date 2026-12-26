@@ -275,7 +275,7 @@ in the settings shows how many there are, their size and what is left free.
   left; one heard to the end is dimmed. The search (top left) finds podcasts by name or maker, and the newest episodes
   by title.
 - **Discover:** the button beside All Podcasts shows the 100 most popular podcasts of Apple's podcast directory, the
-  ones of Matinee's language (German, French, Spanish or Dutch) and the English ones (the American charts), each behind
+  ones of Matinee's language, if it is another than English, and the English ones (the American charts), each behind
   its own button above the grid, to look through without a search term. OK on one follows it, as one found in the search; one
   followed already has a ✓ and opens its page. The charts are asked for at Apple (no account, nothing about the
   person), at most every 6 hours.

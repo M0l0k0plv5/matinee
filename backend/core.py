@@ -204,7 +204,8 @@ def detect_commit():
 COMMIT = detect_commit()
 
 
-LANGS = ("en", "de", "fr", "es", "nl")  # the UI's languages (web/i18n.js; French, Spanish and Dutch: Matinee's)
+# the UI's languages, the player's words among them: those the pages have (web/i18n.js)
+LANGS = ("en", "de", "fr", "es", "nl")
 
 
 def detect_lang():
@@ -362,7 +363,7 @@ STRINGS = {
         "alert_disk": "De schijf is bijna vol", "alert_disk_over": "De schijf heeft weer ruimte",
     },
 }
-# Preferred audio and subtitle languages for mpv
+# Preferred audio and subtitle languages for mpv: also those to choose for them, whatever the UI's
 TRACK_LANGS = {"de": ("de,deu,ger,en,eng", "de,deu,ger"), "en": ("en,eng", "en,eng"),
                "fr": ("fr,fra,fre,en,eng", "fr,fra,fre"), "es": ("es,spa,en,eng", "es,spa"), "nl": ("nl,nld,dut,en,eng", "nl,nld,dut")}
 
