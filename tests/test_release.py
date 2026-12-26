@@ -222,12 +222,19 @@ class PackageTest(unittest.TestCase):
         script = (self.srv_dir / "get-matinee").read_text()
         self.assertNotIn("@SIGNERS@", script)
         self.assertIn(self.signers.read_text().split()[-1], script, "the key it trusts in it")
-        installed = self.d / "installed"
+        installed, unpacked = self.d / "installed", self.d / "unpacked"
+        fake = self.d / "fake-bin"  # its temporary folder where the test sees it (macOS's mktemp does not ask TMPDIR)
+        fake.mkdir()
+        (fake / "mktemp").write_text(f"#!/bin/sh\nmkdir '{unpacked}' && echo '{unpacked}'\n")
+        (fake / "mktemp").chmod(0o755)
         r = subprocess.run(["sh", str(self.srv_dir / "get-matinee")], capture_output=True, text=True, timeout=120,
-                           env=dict(os.environ, HOME=str(self.d / "home"), KINO_INSTALL=f"touch {installed}"))
+                           env=dict(os.environ, HOME=str(self.d / "home"), PATH=f"{fake}:{os.environ['PATH']}",
+                                    KINO_INSTALL=f"ls -d '{unpacked}' > '{installed}' 2>/dev/null; true"))
         self.assertEqual(r.returncode, 0, r.stderr)
         self.assertEqual(release.head(self.link), m["commit"])
         self.assertTrue(installed.exists(), "then deploy/install.sh")
+        self.assertEqual(installed.read_text(), "", "the package fetched is gone by then")
+        self.assertFalse(unpacked.exists(), "and nothing of it left behind")
         archive = self.srv_dir / m["archive"]
         archive.write_bytes(archive.read_bytes() + b"\0")
         r = subprocess.run(["sh", str(self.srv_dir / "get-matinee")], capture_output=True, text=True, timeout=120,
