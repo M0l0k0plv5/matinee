@@ -73,7 +73,7 @@ function followPlayback() {
       readSinkVolume(); // turned up or down for the film: the clicks follow (sinkFactor)
       wake(); // a whole movie without a key: the screensaver starts counting only now
       curtain.classList.remove("on", "slow"); // the page comes out of the black
-      if (s.error) toast(t({ connection: "connLost", tv: "tvPlayFailed", crashed: "playStopped", unreachable: "playerUnreachable" }[s.error] ?? "playFailed"), 6000);
+      if (s.error) toast(t({ connection: "connLost", tv: "tvPlayFailed", failed: "playFailed", crashed: "playStopped", unreachable: "playerUnreachable" }[s.error] ?? "playFailed"), 6000);
       // the page is there as it was; wait briefly so Jellyfin has processed the stop, then quietly update the
       // progress shown
       if (current.name === "ownchannels" && s.itemId?.startsWith("tv:live-")) {

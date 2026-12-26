@@ -85,7 +85,16 @@ def next_episode(item):
 KEEP_NOW_WAIT = 3  # seconds Matinee ending waits for Jellyfin to take the end of what plays (Player.keep_now)
 MPV_CONNECT_SECONDS = float(os.environ.get("KINO_MPV_CONNECT", "20"))  # how long a started mpv may take to answer
 LEFT_WAIT = 5  # seconds an mpv no longer watched has to end by itself, and as long again once told to
+LOAD_TRIES = 3  # how often something is loaded that does not work, though the server answers, before the UI says so
 OWN_FAILED_MAX = 3  # programmes of one's own channel failing one after another before it ends
+
+
+def server_away(e):
+    """Whether a request failed as the server is away (or starting, or the proxy before it says so), which passes, and
+    not as it answered that this does not work."""
+    if isinstance(e, urllib.error.HTTPError):
+        return e.code in (502, 503, 504)
+    return isinstance(e, (OSError, core.CUT_SHORT)) and not isinstance(e, PermissionError)
 
 
 def in_credits(segs, pos):
@@ -1018,8 +1027,11 @@ class Player(Tracks):
         return None
 
     def load_next(self, mpv, proc, nxt, countdown):
-        """Load the next episode in the same mpv window, with a short countdown at the end of an episode."""
+        """Load the next episode in the same mpv window, with a short countdown at the end of an episode. A server away
+        is waited for, as when the stream breaks off (RECONNECT_FOR), with a message on the picture; None when it stayed
+        away or the episode cannot be had (the player closes, the UI says so), or when Back ended it."""
         label = f"S{nxt.get('ParentIndexNumber', 0):02}E{nxt.get('IndexNumber', 0):02} – {nxt.get('Name', '')}"
+        end, tries = None, 0
         try:
             if countdown:
                 for left in range(5, 0, -1):
@@ -1027,13 +1039,38 @@ class Player(Tracks):
                     time.sleep(1)
                     if proc.poll() is not None:
                         return None
-            p = prepare(nxt["Id"], resume=False)
-            self.load(mpv, p)
-            self.item_id = nxt["Id"]
-            return p
-        except Exception as e:
-            print(f"Could not load next episode: {e}", file=sys.stderr)
-            return None
+            while proc.poll() is None:
+                try:
+                    p = prepare(nxt["Id"], resume=False)
+                except Exception as e:
+                    print(f"Could not load next episode: {e!r}", file=sys.stderr)
+                    away = server_away(e)
+                    end, tries = end or time.monotonic() + RECONNECT_FOR, tries + (not away)
+                    if tries >= LOAD_TRIES or time.monotonic() > end:
+                        self.give_up(mpv, "connection" if away else "failed")
+                        return None
+                    again = time.monotonic() + RECONNECT_EVERY
+                    while time.monotonic() < again:
+                        mpv.command("show-text", osd_text(t("lost")), 2000)
+                        mpv.wait(1)
+                        mpv.events.clear()
+                    continue
+                if end:
+                    mpv.command("show-text", "", 1)
+                self.load(mpv, p)
+                self.item_id = nxt["Id"]
+                return p
+        except OSError:
+            pass  # Back, or mpv has gone
+        return None
+
+    def give_up(self, mpv, why):
+        """The player closes, and the UI says why."""
+        self.error = why
+        try:
+            mpv.command("quit")
+        except OSError:
+            pass
 
     def load(self, mpv, p):
         """Play p in the running mpv: the first file as well as every next episode."""

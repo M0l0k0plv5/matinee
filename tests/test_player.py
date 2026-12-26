@@ -545,6 +545,40 @@ for monitor in (lambda *a: 1 / 0, lambda proc, *a: player.let_go(proc, None)):
         self.assertEqual(log.count("mpv still runs"), 2)
 
 
+class PlayerNextEpisodeTest(PlayerBase):
+    """The next episode not to be had at once: tried again for a while, then back to the page with a word."""
+    env = {"KINO_RECONNECT_FOR": "8"}
+
+    def test_the_server_busy_for_a_moment(self):
+        self.mock.busy_next["/Items/e12"] = 2
+        self.play("e11", resume=False)
+        wait_for(lambda: self.status()["itemId"] == "e12", timeout=30, msg="episode 2 loaded all the same")
+        wait_for(lambda: [b["ItemId"] for b in self.mock.reports_for("/Playing")][:2] == ["e11", "e12"], msg="and playing")
+        self.assertIsNone(self.status()["error"])
+
+    def test_the_server_stays_away(self):
+        self.mock.busy_paths.add("/Items/e12")
+        self.play("e11", resume=False)
+        self.wait_stopped(timeout=40)
+        self.assertEqual(self.status()["error"], "connection", "the UI says what happened")
+        self.assertTrue(self.mock.lib.userdata["e11"]["Played"])
+        self.assertIsNone(self.backend.mpv_socket(), "no player left")
+
+    def test_back_while_it_is_tried(self):
+        self.mock.busy_paths.add("/Items/e12")
+        self.play("e11", resume=False)
+        wait_for(lambda: "Could not load next episode" in self.backend.logtext(), timeout=20, msg="tried")
+        self.backend.mpv("keypress", "GO_BACK")
+        self.wait_stopped(timeout=5)
+        self.assertIsNone(self.status()["error"], "stopped by hand")
+
+    def test_an_episode_that_is_gone(self):
+        self.play("e11", resume=False)
+        del self.mock.lib.items["e12"]
+        self.wait_stopped(timeout=40)
+        self.assertEqual(self.status()["error"], "failed", "the UI says so")
+
+
 class StallTest(unittest.TestCase):
     """How long a stream standing still is tried (video_player.Stall), against an mpv of a few values."""
 
