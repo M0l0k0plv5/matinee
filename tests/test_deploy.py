@@ -584,6 +584,23 @@ class DeployTest(unittest.TestCase):
         self.assertIn("launch_server", session)
         self.assertLess(session.index("launch_server"), session.index("display-mode"), "started while the mode is set")
 
+    def test_a_second_mac_app_shares_no_folder_with_the_first(self):
+        """KINO_NAME="Another One" ./deploy/macos-app.sh: every folder of the person's that the backend and the kino script
+        write to is the second app's own, and the first keeps the usual ones."""
+        used = set()
+        for f in (ROOT / "kino", *(ROOT / "backend").glob("*.py")):
+            used.update(re.findall(r"XDG_\w+_HOME", f.read_text()))
+        self.assertIn("XDG_CONFIG_HOME", used)
+        script = (ROOT / "deploy" / "macos-app.sh").read_text().split("\nCHROMIUM=")[0]  # up to where it needs a Mac
+        for name, own in (("Another One", used), (None, set())):
+            env = {"HOME": "/home/me", "PATH": "/usr/bin:/bin", **({"KINO_NAME": name} if name else {})}
+            r = subprocess.run(["sh", "-c", script + '\neval "$OWN"\nenv', str(ROOT / "deploy" / "macos-app.sh")],
+                               capture_output=True, text=True, env=env)
+            self.assertEqual(r.returncode, 0, r.stderr)
+            folders = dict(line.split("=", 1) for line in r.stdout.splitlines() if re.match(r"XDG_\w+_HOME=", line))
+            self.assertEqual(set(folders), own, name)
+            self.assertEqual([d for d in folders.values() if not d.endswith("/another-one")], [], name)
+
     @unittest.skipUnless(HAVE_MPV, "needs mpv")
     def test_mpv_config_without_warnings(self):
         r = subprocess.run(["mpv", f"--config-dir={ROOT / 'mpv'}", "--idle=once", "--vo=null", "--ao=null",

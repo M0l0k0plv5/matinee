@@ -23,7 +23,8 @@ if [ "$SLUG" != matinee ]; then
   OWN="export KINO_PORT=$PORT_NUM
 export XDG_CONFIG_HOME=\"\$HOME/.config/$SLUG\"
 export XDG_CACHE_HOME=\"\$HOME/.cache/$SLUG\"
-export XDG_STATE_HOME=\"\$HOME/.local/state/$SLUG\""
+export XDG_STATE_HOME=\"\$HOME/.local/state/$SLUG\"
+export XDG_DATA_HOME=\"\$HOME/.local/share/$SLUG\""
 fi
 CHROMIUM="${KINO_CHROMIUM:-/Applications/Chromium.app/Contents/MacOS/Chromium}"
 
