@@ -2,6 +2,8 @@
 import json
 import os
 import shutil
+import signal
+import socket
 import struct
 import subprocess
 import sys
@@ -335,6 +337,212 @@ class PlayerStreamSilentTest(PlayerBase):
         time.sleep(6)
         self.assertNotIn("stands still", self.backend.logtext())
         self.assertEqual(self.starts(), ["m1"])
+
+
+class PlayerHeldUpTest(PlayerBase):
+    """mpv does not answer for a while (its computer busy, the sound server silent), or takes its time over one command:
+    Matinee goes on watching it. It took that for mpv's end, and at the end of the episode the last picture stood for ever."""
+    speed = 1
+
+    def mpv_pid(self):
+        return self.backend.mpv("get_property", "pid")
+
+    def hold(self, seconds):
+        pid = self.mpv_pid()
+        os.kill(pid, signal.SIGSTOP)
+        self.addCleanup(self.go_on, pid)
+        time.sleep(seconds)
+        os.kill(pid, signal.SIGCONT)
+
+    @staticmethod
+    def go_on(pid):
+        try:
+            os.kill(pid, signal.SIGCONT)
+        except OSError:
+            pass
+
+    def test_the_next_episode_comes_all_the_same(self):
+        self.play("e11", resume=False)
+        self.hold(8)
+        self.backend.mpv("seek", VIDEO_SECONDS - 2, "absolute")
+        wait_for(lambda: self.status()["itemId"] == "e12", timeout=25, msg="episode 2 loaded")
+        self.assertIn("mpv has not answered for", self.backend.logtext())
+        self.assertIn("mpv answers again", self.backend.logtext())
+        self.assertNotIn(TOKEN, self.backend.logtext())
+        self.key("GO_BACK")
+        self.wait_stopped()
+        self.assertIsNone(self.status()["error"])
+
+    def test_a_key_pressed_meanwhile_counts(self):
+        self.play("e11", resume=False)
+        pid = self.mpv_pid()
+        os.kill(pid, signal.SIGSTOP)
+        self.addCleanup(self.go_on, pid)
+        s = socket.socket(socket.AF_UNIX)
+        self.addCleanup(s.close)
+        s.connect(str(self.backend.mpv_socket()))
+        s.sendall(b'{"command": ["keypress", "NEXT"]}\n')
+        time.sleep(7)
+        os.kill(pid, signal.SIGCONT)
+        wait_for(lambda: self.status()["itemId"] == "e12", timeout=15, msg="on to the next episode")
+
+    def test_subtitles_downloaded_slowly(self):
+        """The subtitles found while watching come after 8 s: until then the player is watched on, and after it."""
+        self.play("m2", resume=False)
+        self.mock.subtitle_delay = 8
+        volume = self.backend.mpv("get_property", "volume")
+        self.backend.mpv("script-message", "kino-get-sub", "os-ger-1")
+        wait_for(lambda: self.mock.subs_downloaded, msg="downloaded by Jellyfin")
+        time.sleep(1.5)
+        self.backend.mpv("script-message", "kino-volume", "-5")
+        wait_for(lambda: self.backend.mpv("get_property", "volume") == volume - 5, timeout=3, msg="a key works meanwhile")
+        self.assertIsNone(self.backend.mpv("get_property", "current-tracks/sub"))
+        wait_for(lambda: (self.backend.mpv("get_property", "current-tracks/sub") or {}).get("lang") == "ger",
+                 timeout=15, msg="picked once they are there")
+        self.backend.mpv("seek", VIDEO_SECONDS - 1, "absolute")
+        self.wait_stopped()
+        self.assertTrue(self.mock.lib.userdata["m2"]["Played"])
+
+    def test_another_film_started_while_it_hangs(self):
+        self.play("m1", resume=False)
+        pid = self.mpv_pid()
+        os.kill(pid, signal.SIGSTOP)
+        self.addCleanup(self.go_on, pid)
+        threading.Thread(target=self.backend.request, args=("/play", {"itemId": "m2", "resume": False}), daemon=True).start()
+        wait_for(lambda: self.status()["itemId"] == "m2", timeout=30, msg="the other film")
+
+
+class PlayerHungTest(PlayerHeldUpTest):
+    """An mpv that never answers again is ended, and the UI says so."""
+    env = {"KINO_MPV_HUNG": "7"}
+    test_the_next_episode_comes_all_the_same = test_a_key_pressed_meanwhile_counts = None
+    test_subtitles_downloaded_slowly = test_another_film_started_while_it_hangs = None
+
+    def test_ended_and_told(self):
+        self.play("m1", resume=False)
+        pid = self.mpv_pid()
+        os.kill(pid, signal.SIGSTOP)
+        self.addCleanup(self.go_on, pid)
+        self.wait_stopped(timeout=50)
+        self.assertEqual(self.status()["error"], "crashed", "the UI says it stopped unexpectedly")
+        self.assertEqual(self.mock.reports_for("Stopped")[-1]["ItemId"], "m1", "and where it was is kept")
+        self.assertRaises(OSError, os.kill, pid, 0)
+
+
+class MpvClientTest(unittest.TestCase):
+    """The client of mpv's IPC (mpv_ipc.Mpv) against a stand-in on the other end of a socket pair."""
+
+    def probe(self, code):
+        code = """
+import json, os, socket, subprocess, sys, threading, time
+from backend import mpv_ipc, video_player
+ours, theirs = socket.socketpair()
+mpv = mpv_ipc.Mpv.__new__(mpv_ipc.Mpv)
+mpv.sock, mpv.buf, mpv.rid, mpv.events, mpv.props = ours, b"", 0, [], {}
+ours.settimeout(0.3)
+def reply(rid, data, error="success"):
+    return json.dumps({"request_id": rid, "error": error, "data": data}).encode() + b"\\n"
+""" + code + "\nprint('fine')"
+        r = subprocess.run([sys.executable, "-c", code], cwd=Path(os.environ.get("KINO_SERVER", ROOT / "server.py")).parent,
+                           capture_output=True, text=True, timeout=60,
+                           env={**os.environ, "HOME": temp_dir("kino-ipc-"), "XDG_RUNTIME_DIR": temp_dir("kino-run-")})
+        self.assertEqual(r.stdout.strip(), "fine", r.stderr[-2000:])
+        return r.stderr
+
+    def test_a_late_answer_is_not_the_next_ones(self):
+        self.probe("""
+try:
+    mpv.get("time-pos")
+    assert False, "answered?"
+except TimeoutError:
+    pass
+late = reply(1, "late")
+theirs.sendall(late[:9])  # half a line, then a timeout in the middle of it
+try:
+    mpv.get("pause")
+    assert False, "answered?"
+except TimeoutError:
+    pass
+theirs.sendall(late[9:] + reply(2, "late too") + reply(3, "mine"))
+assert mpv.get("volume") == "mine"
+""")
+
+    def test_waits_as_long_as_mpv_runs(self):
+        log = self.probe("""
+runs = [True]
+mpv.alive = lambda: runs[0]
+threading.Timer(1.5, lambda: theirs.sendall(reply(1, 5))).start()
+assert mpv.get("time-pos") == 5
+threading.Timer(1, lambda: runs.clear() or runs.append(False)).start()
+try:
+    mpv.command("loadfile", "http://server/x?ApiKey=secret")
+    assert False, "answered?"
+except TimeoutError:
+    assert False, "mpv has ended"
+except OSError:
+    pass
+""")
+        self.assertIn("get_property time-pos", log)
+        self.assertNotIn("secret", log)
+
+    def test_a_command_sent_in_two_parts_stays_whole(self):
+        """mpv not reading: the socket is full in the middle of a command. The rest of it goes first once it reads."""
+        self.probe("""
+sent = 0
+try:
+    while True:
+        sent += 1
+        mpv.command("show-text", "x" * 3000)
+except TimeoutError:
+    pass
+try:
+    while mpv.out == b"" and sent < 1000:
+        sent += 1
+        try:
+            mpv.command("show-text", "x" * 3000)
+        except TimeoutError:
+            pass
+    assert mpv.out, "never full"
+    got = b""
+    def read():
+        global got
+        while True:
+            got += theirs.recv(65536)
+            if got.endswith(b"\\n") and b'"last"' in got:
+                theirs.sendall(reply(json.loads(got.splitlines()[-1])["request_id"], "yes"))
+                return
+    t = threading.Thread(target=read, daemon=True)
+    t.start()
+    ours.settimeout(5)
+    assert mpv.command("last") == "yes"
+    assert [json.loads(x)["request_id"] for x in got.splitlines()] == list(range(1, sent + 2))
+except TimeoutError:
+    assert False, "no answer"
+""")
+
+    def test_text_that_is_no_utf8(self):
+        """A track's title in another encoding, as mpv hands it on: read all the same, not the end of the watching."""
+        self.probe("""
+theirs.sendall(b'{"request_id": 1, "error": "success", "data": "Caf\\xe9"}\\n')
+assert mpv.get("media-title").startswith("Caf")
+""")
+
+    def test_left_while_mpv_runs_it_is_ended(self):
+        """Whatever ends the watching (here a fault of Matinee's own): the player does not stand there for ever."""
+        log = self.probe("""
+video_player.LEFT_WAIT = 1
+video_player.focus_ui = lambda: None
+player = video_player.player
+for monitor in (lambda *a: 1 / 0, lambda proc, *a: player.let_go(proc, None)):
+    player.error = None
+    player.proc = proc = subprocess.Popen(["sleep", "60"])
+    start = time.monotonic()
+    player.watch(monitor, proc, type("Sock", (), {"unlink": lambda self, missing_ok=False: None})(), {}, [])
+    assert proc.poll() is not None and time.monotonic() - start < 10
+    assert player.error == "crashed", player.error
+""")
+        self.assertIn("ZeroDivisionError", log)
+        self.assertEqual(log.count("mpv still runs"), 2)
 
 
 class StallTest(unittest.TestCase):

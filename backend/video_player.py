@@ -6,6 +6,7 @@ import subprocess
 import sys
 import threading
 import time
+import traceback
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -83,6 +84,7 @@ def next_episode(item):
 
 KEEP_NOW_WAIT = 3  # seconds Matinee ending waits for Jellyfin to take the end of what plays (Player.keep_now)
 MPV_CONNECT_SECONDS = float(os.environ.get("KINO_MPV_CONNECT", "20"))  # how long a started mpv may take to answer
+LEFT_WAIT = 5  # seconds an mpv no longer watched has to end by itself, and as long again once told to
 OWN_FAILED_MAX = 3  # programmes of one's own channel failing one after another before it ends
 
 
@@ -331,8 +333,7 @@ class Player(Tracks):
         self.t0 = time.monotonic()  # for the log: how long it took to the first picture
         with self.lock:
             if self.proc and self.proc.poll() is None:
-                self.proc.terminate()
-                self.proc.wait()
+                self.end_mpv(self.proc)
             if self.thread:
                 self.thread.join(10)
             p = prepare()
@@ -387,9 +388,38 @@ class Player(Tracks):
             if code is not None and code < 0 and code != -signal.SIGTERM and not self.error:
                 print(f"mpv ended by signal {-code}", file=sys.stderr)
                 self.error = "crashed"
+        except Exception:  # a fault of Matinee's own: not a picture left standing that nobody watches
+            traceback.print_exc()
+            self.let_go(proc, None)
+            self.keep_now()
+            sock.unlink(missing_ok=True)
         finally:
             for output, mode in restore:  # the menus get their refresh rate back
                 switch_mode(output, mode)
+
+    @staticmethod
+    def end_mpv(proc):
+        """mpv told to end; one that hangs does not hear it and is killed."""
+        proc.terminate()
+        try:
+            proc.wait(LEFT_WAIT)
+        except subprocess.TimeoutExpired:
+            print("mpv does not end by itself: killed", file=sys.stderr)
+            proc.kill()
+            proc.wait()
+
+    def let_go(self, proc, mpv):
+        """The playback is over, or no longer watched: mpv ends, whatever it was. It never stays with its last picture
+        (keep-open) and nobody to load the next episode or to close it."""
+        try:
+            proc.wait(LEFT_WAIT)
+        except subprocess.TimeoutExpired:
+            print("Playback no longer watched, but mpv still runs: ended", file=sys.stderr)
+            if not (mpv and mpv.quitting) and not self.error:
+                self.error = "crashed"
+            self.end_mpv(proc)
+        if self.proc is proc:  # not when the next playback has begun already (its launch waits only so long)
+            focus_ui()
 
     def connect(self, proc, sock_path):
         for _ in range(int(MPV_CONNECT_SECONDS / 0.05)):
@@ -400,6 +430,7 @@ class Player(Tracks):
             except OSError:
                 time.sleep(0.05)
                 continue
+            mpv.alive = lambda: proc.poll() is None
             return mpv
         # running, but not to be reached (its socket could not be made: a path too long, a full disk): nothing could
         # be controlled or reported, so it is stopped and the UI says so instead of "playing" for ever
@@ -463,6 +494,7 @@ class Player(Tracks):
             self.note_quiet(mpv.events)
             mpv.events.clear()
             try:
+                mpv.finish()
                 halts.look(mpv, pos, messages)
                 for kind, index in tracks_wanted:  # chosen with Jellyfin's remote control (remote_command)
                     self.remote_track(mpv, p, kind, index)
@@ -579,11 +611,7 @@ class Player(Tracks):
                 report("/Sessions/Playing/Progress", session)
                 last_report = time.monotonic()
 
-        proc.wait()
-        # this playback's own: the next one may have begun already (its launch waits only so long for this thread),
-        # with pictures and the screen of its own
-        if self.proc is proc:
-            focus_ui()
+        self.let_go(proc, mpv)
         if mpv and mpv.previews:
             mpv.previews.close()
             mpv.previews = None
@@ -649,6 +677,7 @@ class Player(Tracks):
             self.note_quiet(mpv.events)
             mpv.events.clear()
             try:
+                mpv.finish()
                 pos = mpv.get("time-pos")
                 halts.look(mpv, pos, messages)
                 if pos is not None:  # at the end too: where it ended is where it was
@@ -710,9 +739,7 @@ class Player(Tracks):
                 except OSError:
                     pass
                 break
-        proc.wait()
-        if self.proc is proc:  # not when the next playback has begun already (as above)
-            focus_ui()
+        self.let_go(proc, mpv)
         self.own_leave(p)
         self.remember_volume(mpv, kept_volume)
         self.hand_off({"kind": "tv", "live": live})
@@ -823,6 +850,7 @@ class Player(Tracks):
         for prop, pref in self.OWN_PROPS.items():
             mpv.command("set_property", prop, p["prefs"][pref])
         mpv.props["eof-reached"] = False  # the end of the programme before is handled
+        mpv.forget_later()
         mpv.command("set_property", "start", f"{p['start']:.1f}" if p["start"] else "none")
         mpv.command("loadfile", p["url"], "replace")
         mpv.command("set_property", "pause", False)
@@ -832,9 +860,14 @@ class Player(Tracks):
         files = p["own"].pop("subs", None)
         if not files:
             return
-        for url in files:
-            mpv.command("sub-add", url, "auto", "", p["sub_streams"].get(url, {}).get("lang") or "")
-        self.pick_sub_file(mpv, p)
+        left = list(files)
+
+        def added(worked):
+            left.pop()
+            if not left:
+                self.pick_sub_file(mpv, p)
+        for url in files:  # fetched by mpv from Jellyfin, which may take it a while: watched on meanwhile
+            mpv.later(added, "sub-add", url, "auto", "", p["sub_streams"].get(url, {}).get("lang") or "")
 
     def live_info(self, mpv, p, channel_id, guide):
         if time.monotonic() - guide["at"] > 30:
@@ -1005,6 +1038,7 @@ class Player(Tracks):
     def load(self, mpv, p):
         """Play p in the running mpv: the first file as well as every next episode."""
         mpv.props["eof-reached"] = False  # the end of the previous episode is handled
+        mpv.forget_later()
         prefs = p["prefs"]
         for prop, value in (("alang", prefs["alang"]), ("slang", prefs["slang"]), ("sid", prefs["sid"]),
                             ("subs-with-matching-audio", prefs["matching"]), ("sub-delay", prefs["delay"])):

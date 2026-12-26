@@ -41,11 +41,16 @@ class Tracks:
             return
         if not got:
             return mpv.command("show-text", t("sub_failed"), 4000)
-        mpv.command("set_property", "sub-delay", 0)  # how far the ones before were moved says nothing about these
-        mpv.command("sub-add", got["url"], "select", "", got["lang"] or "")
+
+        def added(worked):
+            if not worked:
+                return mpv.command("show-text", t("sub_failed"), 4000)
+            mpv.command("set_property", "sub-delay", 0)  # how far the ones before were moved says nothing about these
+            mpv.command("show-text", t("sub_added"), 3000)
         p["sub_streams"][got["url"]] = {"lang": got["lang"], "index": got["index"], "forced": False}
         mpv.command("set_property", "user-data/kino/sublangs", {u: x["lang"] or "" for u, x in p["sub_streams"].items()})
-        mpv.command("show-text", t("sub_added"), 3000)
+        # mpv fetches the file from Jellyfin, which may take it a while: the player is watched on meanwhile
+        mpv.later(added, "sub-add", got["url"], "select", "", got["lang"] or "")
 
     def add_late_sub(self, mpv, p):
         """The subtitles fetched after the start (fetch_late_sub): shown if forced, else as pick_sub_file decides."""

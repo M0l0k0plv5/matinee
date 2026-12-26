@@ -1,4 +1,6 @@
 """One's own channels in the backend: the Jellyfin library as television, its guide and playing it."""
+import os
+import signal
 import time
 import unittest
 from pathlib import Path
@@ -125,3 +127,18 @@ class OwnChannelsTest(unittest.TestCase):
         wait_for(lambda: not self.backend.request("/status")[1]["playing"], timeout=30, msg="stopped")
         self.assertEqual(self.mock.reports, [], "nothing of it told to Jellyfin")
         self.assertEqual(self.backend.request("/tv/own")[1]["lastLive"], "own-d-2010")
+
+    @unittest.skipUnless(HAVE_MPV and HAVE_FFMPEG, "needs mpv and ffmpeg")
+    def test_watched_on_after_mpv_was_held_up(self):
+        self.assertEqual(self.backend.request("/tv/play", {"live": "own-g-action"})[0], 200)
+        wait_for(lambda: self.backend.mpv_socket() and self.backend.mpv("get_property", "time-pos") is not None, timeout=30, msg="mpv playing")
+        pid = self.backend.mpv("get_property", "pid")
+        os.kill(pid, signal.SIGSTOP)
+        try:
+            time.sleep(8)
+        finally:
+            os.kill(pid, signal.SIGCONT)
+        self.backend.mpv("keypress", "DOWN")
+        wait_for(lambda: self.backend.request("/status")[1]["itemId"] == "tv:live-own-g-comedy", timeout=30, msg="zapped")
+        self.backend.mpv("keypress", "ESC")
+        wait_for(lambda: not self.backend.request("/status")[1]["playing"], timeout=30, msg="stopped")
