@@ -83,7 +83,7 @@ Object.assign(views, {
       ${choice("sounds", t("sounds"), [["off", t("off")], ["low", t("soundsLow")], ["medium", t("soundsMedium")], ["high", t("soundsHigh")]], t("soundsHint"))}
       ${s.sounds !== "off" ? choice("soundkind", t("soundKind"), ["click", "tap", "wood", "glass", "soft"].map((k) => [k, t(`sound_${k}`)]), t("soundKindHint")) : ""}
       ${open("saver", t("screensaver"), now("screensaver", saverOpts), t("screensaverHint"))}
-      ${s.system ? choice("autooff", t("autoOff"), [["off", t("off")], ...["2", "4", "8"].map((n) => [n, t("autoOffAfter", { n })])], t("autoOffHint")) : ""}
+      ${s.system ? choice("autooff", t("autoOff"), [["off", t("off")], ...[15, 30, 45, 60].map((n) => [`${n}m`, t("autoOffQuiet", { n })]), ...["2", "4", "8"].map((n) => [n, t("autoOffAfter", { n })])], t("autoOffHint")) : ""}
       ${s.system ? choice("sleepend", t("sleepEndSetting"), [["stop", t("sleepStop")], ["poweroff", t("sleepPoweroff")]], t("sleepHint")) : ""}
       ${s.hidden ? line("set-unhide", t("hiddenItems"), esc(t("unhide", { n: s.hidden })), `data-action="unhide"`, t("unhideHint")) : ""}`)}`,
       saver: `${part(t("screensaver"), `

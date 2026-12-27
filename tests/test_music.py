@@ -206,6 +206,28 @@ class MusicPlayerTest(unittest.TestCase):
         self.assertEqual(self.nd.streamed, ["s1"])
         self.assertEqual(self.nd.scrobbles, [], "neither now playing nor the play count")
 
+    def test_minutes_count_only_while_nothing_plays(self):
+        log = self.tmp / "systemctl.log"
+        log.unlink(missing_ok=True)
+        bin_dir = Path(temp_dir("kino-bin-"))
+        (bin_dir / "systemctl").write_text(f'#!/bin/sh\n[ "$1" = show ] || echo "$@" >> {log}\n')
+        (bin_dir / "systemctl").chmod(0o755)
+        # fifteen minutes are two seconds here
+        b = Backend(self.mock.url, mpv_dir=self.mpv_dir, conf={"navidrome": {"server": self.nd.url, "username": ND_USER}},
+                    env={"PATH": f"{bin_dir}:{self.mpv_dir}:{os.environ['PATH']}", "KINO_SESSION": "1", "KINO_ALIVE_FIRST": "600",
+                         "KINO_AUTOOFF_HOUR": "8", "KINO_AUTOOFF_WARN": "1"}).start()
+        self.addCleanup(b.stop)
+        self.addCleanup(lambda: b.request("/music/control", {"cmd": "stop"}))
+        set_nd_password(b, ND_PASSWORD)
+        songs = self.album() * 5
+        self.assertEqual(b.request("/music/play", {"songs": songs, "start": 0})[0], 200)
+        wait_for(lambda: b.request("/music/status")[1].get("pos"), msg="plays")
+        self.assertEqual(b.request("/settings", {"autooff": "15m"})[0], 200)
+        time.sleep(5)
+        self.assertFalse(log.exists(), "on while the music plays, though nobody pressed a key")
+        self.assertEqual(b.request("/music/control", {"cmd": "pause"})[0], 200)
+        wait_for(lambda: log.exists() and log.read_text() == "poweroff\n", timeout=15, msg="off once it is paused for so long")
+
     def test_controls(self):
         songs = self.album("al2")
         self.b.request("/music/play", {"songs": songs, "start": 1})

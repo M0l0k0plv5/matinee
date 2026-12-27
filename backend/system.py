@@ -70,9 +70,12 @@ ui_started = False
 
 
 # Switching off by itself (autooff, in cage only): so many hours without a key, in the UI or the player, and the
-# thin client switches off, a minute after saying so (on the screen and in the player)
+# thin client switches off, a minute after saying so (on the screen and in the player). Hours count whatever plays
+# (someone fell asleep over it); minutes ("15m", say) only while nothing plays, from the last key or the end of what ran.
+# Never in the middle of an update.
 last_active = time.monotonic()
 AUTOOFF_HOUR = float(os.environ.get("KINO_AUTOOFF_HOUR", 3600))  # shortened in the tests
+NIGHTLY_UNIT = "kino-update.service"
 AUTOOFF_WARN = float(os.environ.get("KINO_AUTOOFF_WARN", 60))
 
 
@@ -81,20 +84,50 @@ def note_active():
     last_active = time.monotonic()
 
 
+def plays():
+    """Whether a video or music runs; music paused does not count (a paused video closes by itself, PAUSE_LIMIT)."""
+    if player.playing:
+        return True
+    s = music.status()
+    return bool(s.get("active") and not s.get("paused"))
+
+
+def updating():
+    """Whether Matinee is being updated, from the settings or by the nightly update."""
+    if updates._install_lock.locked():
+        return True
+    try:
+        r = subprocess.run(["systemctl", "show", NIGHTLY_UNIT, "-p", "ActiveState"], capture_output=True, text=True, timeout=5)
+    except (OSError, subprocess.SubprocessError):
+        return False
+    return r.stdout.strip() in ("ActiveState=activating", "ActiveState=active")
+
+
 def autooff_loop():
-    warned = False
+    warned, said = False, 0.0
+    ran = time.monotonic()  # when something last played, for the minutes
     while True:
         time.sleep(min(10, AUTOOFF_WARN / 4))
-        off = setting("autooff")
-        idle = time.monotonic() - last_active
-        if off == "off" or idle < int(off) * AUTOOFF_HOUR - AUTOOFF_WARN:
+        off = str(setting("autooff"))  # the hours are stored as numbers
+        if off == "off":
             warned = False
-        elif idle < int(off) * AUTOOFF_HOUR:
+            continue
+        if off.endswith("m"):
+            if plays():
+                ran = time.monotonic()
+            limit, since = int(off[:-1]) * AUTOOFF_HOUR / 60, max(last_active, ran)
+        else:
+            limit, since = int(off) * AUTOOFF_HOUR, last_active
+        idle = time.monotonic() - since
+        if idle < limit - AUTOOFF_WARN:
+            warned = False
+        elif idle < limit or not warned:  # always said first, also with the setting just changed to a shorter time
             if not warned:
                 warned = True
                 broadcast("autooff")
                 player.say(t("autooff"), AUTOOFF_WARN)
-        else:
+                said = time.monotonic()
+        elif time.monotonic() - said >= AUTOOFF_WARN and not updating():
             print("Switching off: nobody there for a while", file=sys.stderr)
             subprocess.Popen(["systemctl", "poweroff"])
             return

@@ -20,7 +20,7 @@ SETTINGS = {"language": core.LANGS, "quality": ("auto", "original", "20", "8", "
             "audio": ("auto", *core.TRACK_LANGS, "original"), "subtitles": ("off", "auto", "always"),
             "sublang": ("auto", *core.TRACK_LANGS), "framerate": ("off", "on"), "saverweather": ("on", "off"),
             "sleepend": ("stop", "poweroff"), "scrobble": ("on", "off"),
-            "moviesound": ("level", "original"), "quiet": ("off", "on"), "subsize": ("s", "m", "l", "xl"), "autooff": ("off", "2", "4", "8"),
+            "moviesound": ("level", "original"), "quiet": ("off", "on"), "subsize": ("s", "m", "l", "xl"), "autooff": ("off", "15m", "30m", "45m", "60m", "2", "4", "8"),
             "startwith": ("menu", "last", "live"), "autoupdate": ("off", "on"), "updatecheck": ("auto", "manual"),
             "skipintro": ("off", "offer", "auto"), "substyle": ("outline", "box"), "phoneremote": ("off", "on"),
             "podstore": ("server", "device"), "bookstore": ("server", "device"),

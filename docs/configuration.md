@@ -45,7 +45,7 @@ The TV writes its choices into `config.json`:
 | `audiosync` | `{"<Bluetooth address>" or "default": ms}` | the sound earlier on that output (50 to 300 ms), for Bluetooth lag |
 | `framerate` | `on`, `off` | switch the screen to the film's frame rate |
 | `screensaver` | `10`, `5`, `30`, `off` | minutes until the clock |
-| `autooff` | `off`, `2`, `4`, `8` | hours of inactivity until the TV computer shuts down |
+| `autooff` | `off`, `15m`, `30m`, `45m`, `60m`, `2`, `4`, `8` | hours without a key until the TV computer shuts down, whatever plays; with `m` minutes, counted only while nothing plays |
 | `startwith` | `menu`, `last`, `live` | what Matinee opens on start: main menu, last section, or last own channel |
 | `saverweather` | `on`, `off` | the weather under the clock (`weather`: a place, chosen on the TV) |
 | `sleepend` | `stop`, `poweroff` | what the sleep timer does at its end (power off: thin client only) |

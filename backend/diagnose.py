@@ -11,13 +11,12 @@ from pathlib import Path
 from . import services
 from .core import conf, VERSION
 from .jellyfin_api import jf
-from .system import time_synced
+from .system import NIGHTLY_UNIT, time_synced
 from .video_player import player
 
 CHECK_WAIT = 4.0  # seconds for all the servers together: one that does not answer is said to, not waited for
 STARTED = time.time()
 DISK_LOW = 2 * 1024 ** 3  # bytes free under which the disk is said to be nearly full
-NIGHTLY_UNIT = "kino-update.service"
 
 
 def line(k, state, say="", v="", **vars):

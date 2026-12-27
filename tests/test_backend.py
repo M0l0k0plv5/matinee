@@ -1206,8 +1206,26 @@ class DisplaySettingTest(unittest.TestCase):
                 time.sleep(1)
                 self.assertEqual(b.request("/active", {})[0], 200)
             self.assertFalse(log.exists(), "still on while keys are pressed")
-            wait_for(lambda: log.exists() and log.read_text() == "poweroff\n", timeout=15, msg="switched off after four 'hours'")
-            self.assertEqual(b.request("/settings", {"autooff": "1"})[0], 400, "only 2, 4 or 8 hours")
+            wait_for(lambda: log.exists() and log.read_text().endswith("poweroff\n"), timeout=15, msg="switched off after four 'hours'")
+            self.assertEqual(b.request("/settings", {"autooff": "1"})[0], 400, "only the minutes and hours offered")
+        finally:
+            b.stop()
+
+    def test_does_not_switch_off_during_the_nightly_update(self):
+        log, state = self.tmp / "systemctl.log", self.tmp / "nightly"
+        state.write_text("activating")
+        (self.tmp / "bin" / "systemctl").write_text(
+            f'#!/bin/sh\nif [ "$1" = show ]; then echo "ActiveState=$(cat {state})"; else echo "$@" >> {log}; fi\n')
+        (self.tmp / "bin" / "systemctl").chmod(0o755)
+        # fifteen minutes are two seconds here
+        b = Backend(self.mock.url, env={**self.env, "KINO_SESSION": "1", "KINO_AUTOOFF_HOUR": "8", "KINO_AUTOOFF_WARN": "1",
+                                         "KINO_ALIVE_FIRST": "600"}).start()
+        try:
+            self.assertEqual(b.request("/settings", {"autooff": "15m"})[0], 200)
+            time.sleep(5)
+            self.assertFalse(log.exists(), "the update goes on in peace")
+            state.write_text("inactive")
+            wait_for(lambda: log.exists() and log.read_text() == "poweroff\n", timeout=15, msg="switched off after it")
         finally:
             b.stop()
 
