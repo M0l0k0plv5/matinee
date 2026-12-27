@@ -441,6 +441,22 @@ class UiTest(UiBase):
         self.b.key("Escape")
         self.b.wait_js("current.name === 'item' && document.activeElement?.dataset.k === 'cast-0'", msg="and on the movie, at the face")
 
+    def test_what_a_setting_means_fits_the_screen(self):
+        """What the focused setting means, left of the list: all of it on the screen, with the larger text too (the longest one's last line ran off the screen)."""
+        self.b.js("useTextSize('large')")
+        self.addCleanup(self.b.js, "useTextSize('normal')")
+        cut = []
+        # the sync with the account, as it stands days after the last time it worked: its longest
+        self.b.js("window.syncHintNow = syncHint; syncHint = (s) => syncHintNow({ ...s, sync: 'on', syncStatus: { at: Date.now() / 1000 - 3 * 86400, error: 'x' } })")
+        self.addCleanup(self.b.js, "syncHint = syncHintNow")
+        for part in ("general", "basics", "av", "subs", "movies", "account", "system", "saver"):
+            self.b.js(f"$('.settings')?.classList.add('before'); navigate('settings', {{part: '{part}'}})")
+            self.b.wait_js("$('.settings:not(.before) .srow.f')", msg=part)
+            cut += self.b.js("""[...document.querySelectorAll('.settings .srow.f')].flatMap((e) => { focusEl(e, false);
+                const r = document.createRange(); r.selectNodeContents($('.settings-aside'));
+                return r.getBoundingClientRect().bottom > innerHeight ? [e.dataset.k] : []; })""")
+        self.assertEqual(cut, [], "a hint running off the screen")
+
     def test_a_long_cast_to_its_end(self):
         """The face focused is framed as any tile, and the last of a long cast are there: the row's fade at the screen's
         edge moved along with the row, and whoever came after its first screenful could not be seen at all."""
@@ -4073,6 +4089,8 @@ class UiGermanTest(UiBase):
         self.open_library("Filme")  # the server's "Movies" in Matinee's language
         self.assertEqual(self.texts('[data-opt="sort"]'), ["A–Z", "Neu hinzugefügt", "Erscheinungsjahr", "Bewertung"])
         self.assertEqual(self.texts('[data-opt="unplayed"]'), ["Alle", "Ungesehen"])
+
+    test_what_a_setting_means_fits_the_screen = UiTest.test_what_a_setting_means_fits_the_screen  # its texts are longer
 
     def test_all_strings_translated(self):
         missing = self.b.js("Object.keys(STRINGS.en).filter(k => !(k in STRINGS.de))")
