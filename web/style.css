@@ -188,12 +188,12 @@ body.with-nowbar .home .rows { --bar-room: var(--nowbar-room);
 .chip:focus { background: var(--accent); color: var(--focus-ink); transform: scale(var(--focus-scale-sm)); }
 .ep .label { color: var(--text); }
 .ep-overview { font-size: var(--t-caption); color: var(--muted); line-height: var(--lh-snug); margin-top: var(--sp-1); display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; white-space: normal; }
-/* Cast: compact credits line. It is not focusable, so whatever does not fit fades out at the edge. */
+/* Cast: a compact line of faces, going on beyond the screen's edge as every row */
 .people { margin-bottom: var(--sp-3); }
 .people h2 { margin-bottom: var(--sp-1); }
-.people .strip { gap: var(--sp-1); padding-block: var(--sp-2) var(--sp-3); -webkit-mask-image: linear-gradient(to right, #000 calc(100% - calc(14 * var(--u))), transparent 98%); mask-image: linear-gradient(to right, #000 calc(100% - calc(14 * var(--u))), transparent 98%); }
+.people .strip { gap: var(--sp-1); padding-block: var(--sp-2) var(--sp-3); }
 .people .card { width: calc(8.2 * var(--u)); text-align: center; }
-.people .card .art { width: calc(4.6 * var(--u)); margin: 0 auto; aspect-ratio: 1; border-radius: var(--r-round); box-shadow: none; }
+.people .card .art { width: calc(4.6 * var(--u)); margin: 0 auto; aspect-ratio: 1; border-radius: var(--r-round); }
 .people .card .ph { font-size: var(--t-headline); font-weight: var(--w-semibold); padding: 0; letter-spacing: var(--track-wide); }
 .people .card .label { margin-top: var(--sp-2); font-size: var(--t-caption); color: var(--text); }
 .people .card .sub { font-size: var(--t-caption2); }

@@ -441,6 +441,21 @@ class UiTest(UiBase):
         self.b.key("Escape")
         self.b.wait_js("current.name === 'item' && document.activeElement?.dataset.k === 'cast-0'", msg="and on the movie, at the face")
 
+    def test_a_long_cast_to_its_end(self):
+        """The face focused is framed as any tile, and the last of a long cast are there: the row's fade at the screen's
+        edge moved along with the row, and whoever came after its first screenful could not be seen at all."""
+        self.b.js("navigate('item', {id: 'm1'})")
+        self.b.wait_js("$('[data-k=cast-0]')", msg="the cast")
+        self.b.js("""(() => { const strip = $('.people .strip'), one = strip.firstElementChild;
+            for (let i = 1; i < 20; i++) { const c = one.cloneNode(true); c.dataset.k = `cast-${i}`; strip.append(c); } })()""")
+        self.b.js("focusEl($('[data-k=cast-19]'))")
+        self.at_rest()
+        self.assertEqual(self.b.js("""(() => { const out = []; for (let e = $('[data-k=cast-19]'); e !== view; e = e.parentElement)
+            if (getComputedStyle(e).maskImage !== 'none') out.push(e.className); return out; })()"""), [], "nothing fades it out")
+        frame, sage = self.b.js("[getComputedStyle($('[data-k=cast-19] .art')).boxShadow, getComputedStyle($('[data-k=cast-19]')).getPropertyValue('--accent')]")
+        self.assertEqual(sage.strip(), "#8fbcb2")
+        self.assertIn("rgb(143, 188, 178) 0px 0px 0px", frame, "framed")
+
     def test_open_and_back_keeps_focus(self):
         self.list_row()
         self.b.key("ArrowRight")
