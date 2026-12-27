@@ -37,7 +37,6 @@ The TV writes its choices into `config.json`:
 | `size` | `auto`, `tv`, `desk` | how large everything is drawn: `tv` for the sofa, `desk` three quarters as large with more on the screen, for a Mac or laptop seen from close by; `auto` is `tv` on the TV computer, `desk` elsewhere |
 | `textsize` | `normal`, `large` | every text 15 % larger, the room around it as it is |
 | `motion` | `full`, `less` | `less`: pages, rows and the focus change at once, without springs, glides, the start's zoom or drifting pictures; the busy rings still turn. Also when the system asks for less motion |
-| `phoneremote` | `off`, `on` | the phone remote served by this device in the home network, on port 8767 (`KINO_PHONE_PORT`), with its address as a QR code in the settings; `off` if not set |
 | `sync` | `on`, `off` | the settings, the tracks chosen for a show and what was hidden kept alike on every device of the Jellyfin user ([features](features.md#everywhere)) |
 | `sounds` | `medium`, `low`, `high`, `off` | a soft click for each step of the focus, and how loud |
 | `soundkind` | `click`, `tap`, `wood`, `glass`, `soft` | what that click sounds like |
@@ -73,7 +72,7 @@ holds when each of them last changed here.
 
 Moving the account to another device (Settings → Account) takes `config.json` (but for the device's own keys: `effects`,
 `textsize`, `size`, `quality`, `framerate`, `display`, `thin_client`, `sleepend`, `autooff`, `autoupdate`, `updatecheck`,
-`audiosync`, `simple`, `volume`, `device_name`, `hdmi_inputs`, `welcomed`, `maxage`, `phoneremote`, `podstore`,
+`audiosync`, `simple`, `volume`, `device_name`, `hdmi_inputs`, `welcomed`, `maxage`, `podstore`,
 `bookstore`, `quiet`, `alert_url`), and `tv.json`, `hidden.json`, `tracks.json`, `early.json` (films stopped early) and the sign-ins to
 Navidrome, Audiobookshelf and Podfetch. Jellyfin gets a token of its own for the device. So does
 Audiobookshelf, where it has the same user name, password and host as Jellyfin; else the device signs in there anew (an

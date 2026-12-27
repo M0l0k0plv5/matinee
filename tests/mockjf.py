@@ -16,7 +16,6 @@ import urllib.parse
 import zlib
 from datetime import datetime, timezone
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
-from pathlib import Path
 
 TOKEN = "tok-123"
 USER_ID = "u1"
@@ -259,8 +258,6 @@ class MockJellyfin:
         # played: the WebSocket's KeepAlive does not count, so a Matinee left on for a while is "inactive" by that date
         self.sessions = {}
         self.messages = []        # (session id, header, text) sent to a session (/Sessions/{id}/Message)
-        self.remote_sent = []     # (device id, kind, data): Jellyfin's remote control as sent to a session, by Matinee Remote
-        self.now_playing = {}     # device id → {"NowPlayingItem", "PlayState"}: what /Sessions says a session plays
         self.min_resume = 0       # Jellyfin keeps no position before so much of a film (its MinResumePct: 5 %)
         self.busy_paths = set()   # paths answered 503 (Jellyfin starting, or a proxy in front of it restarting)
         self.busy_next = {}       # {path: n}: its next n requests answered 503, then it answers again
@@ -435,14 +432,6 @@ class MockHandler(BaseHTTPRequestHandler):
             if p in m.busy_next:
                 m.busy_next[p] -= 1
             return self.send_json({"error": "starting"}, 503)
-        if p.startswith("/remote/"):  # Matinee Remote's page, served from here: it asks Jellyfin at its own address
-            name = p[len("/remote/"):] or "index.html"
-            file = Path(__file__).resolve().parent.parent / "remote" / name
-            types = {".html": "text/html; charset=utf-8", ".js": "text/javascript", ".json": "application/json",
-                     ".webmanifest": "application/manifest+json", ".svg": "image/svg+xml", ".png": "image/png"}
-            if "/" in name or file.suffix not in types or not file.is_file():
-                return self.send_json({}, 404)
-            return self.send_text(file.read_bytes(), types[file.suffix])
         if p == "/System/Info/Public":
             time.sleep(m.info_delay)
             if m.stand_in > 0:
@@ -468,7 +457,7 @@ class MockHandler(BaseHTTPRequestHandler):
             with m.lock:
                 return self.send_json([
                     {"Id": f"session-{did}", "DeviceId": did, "DeviceName": x["name"], "Client": x["client"], "UserId": USER_ID,
-                     "IsActive": did in m.ws_devices, "SupportsRemoteControl": True, **m.now_playing.get(did, {}),
+                     "IsActive": did in m.ws_devices, "SupportsRemoteControl": True,
                      "LastActivityDate": time.strftime("%Y-%m-%dT%H:%M:%S.0000000Z", time.gmtime(x["last"]))}
                     for did, x in m.sessions.items() if not within or time.time() - x["last"] <= within])
         mt = re.fullmatch(r"/DisplayPreferences/([^/]+)", p)
@@ -725,24 +714,6 @@ class MockHandler(BaseHTTPRequestHandler):
             return self.send_empty()
         if p == "/Sessions/Capabilities/Full":
             return self.send_empty()
-        mt = re.fullmatch(r"/Sessions/session-([^/]+)/(Command|Playing|Playing/\w+)", p)
-        if mt:  # Jellyfin's remote control: on to that session's WebSocket, as a GeneralCommand, Play or Playstate
-            did, what = mt.group(1), mt.group(2)
-            if what == "Command":
-                kind, data = "GeneralCommand", {"Name": body.get("Name"), "Arguments": body.get("Arguments") or {}, "ControllingUserId": USER_ID}
-            elif what == "Playing":
-                start = q.get("startPositionTicks", [None])[0]
-                kind, data = "Play", {"ItemIds": q.get("itemIds", [""])[0].split(","), "PlayCommand": q.get("playCommand", [""])[0],
-                                      **({"StartPositionTicks": int(start)} if start is not None else {})}
-            else:
-                seek = q.get("seekPositionTicks", [None])[0]
-                kind, data = "Playstate", {"Command": what.split("/")[1], **({"SeekPositionTicks": int(seek)} if seek is not None else {})}
-            with m.lock:
-                target = m.ws_devices.get(did)
-                m.remote_sent.append((did, kind, data))
-                if target:
-                    target[0].append({"MessageType": kind, "Data": data})
-            return self.send_empty() if target else self.send_json({"error": "no such session"}, 404)
         mt = re.fullmatch(r"/Sessions/session-([^/]+)/Message", p)
         if mt:  # as Jellyfin: a GeneralCommand "DisplayMessage" to that session's WebSocket
             with m.lock:

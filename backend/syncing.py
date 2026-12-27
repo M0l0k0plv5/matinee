@@ -33,6 +33,7 @@ SYNC_DEVICE_EVERY = 600  # how often a device says it is still there (the device
 SYNC_DEVICE_DAYS = 90  # a device not heard of for so long: off the overview
 SYNC_PREFS = "kino"  # the display preferences' id and client: the same for every Matinee
 SYNC_KEY = "kino-sync"
+PHONE_LISTS = "kino-remote"  # the display preference (id, client and key) of the former phone remote
 # what is kept alike: the file, its list, an entry's key, how many go up (the newest), and how many a device keeps
 SYNC_LISTS = {
     "hiddenNextup": (HIDDEN_FILE, "nextup", lambda e: e, 500, 5000),
@@ -333,6 +334,25 @@ class Sync:
             self.status = {"at": time.time(), "error": None}
             return bool(changed_here)
 
+    @staticmethod
+    def _phone_lists_gone():
+        """Matinee's phone remote (until December 2026) had short lists of what was heard and watched last kept with the
+        Jellyfin account: taken off it once for each user, also with the sync off. Only Matinee's own entry goes."""
+        user = state.get("user_id")
+        if not user or state.get("phone_lists_gone") == user:
+            return
+        path = f"/DisplayPreferences/{PHONE_LISTS}?userId={user}&client={PHONE_LISTS}"
+        try:
+            prefs = jf(path) or {}
+            custom = prefs.get("CustomPrefs") or {}
+            if PHONE_LISTS in custom:
+                jf(path, "POST", {**prefs, "CustomPrefs": {k: v for k, v in custom.items() if k != PHONE_LISTS}})
+            if state.get("user_id") == user:
+                state["phone_lists_gone"] = user
+                save_state()
+        except Exception as e:  # the server away, a disk full: the next time
+            log_net(f"The former phone remote's lists not taken off Jellyfin: {e}", e)
+
     def loop(self):
         while True:
             self.kick.wait(SYNC_EVERY)
@@ -340,6 +360,7 @@ class Sync:
                 time.sleep(SYNC_DEBOUNCE)  # what else changes with it goes up too
                 self.kick.clear()
             ready.wait()
+            self._phone_lists_gone()
             if setting("sync") != "on" or not state.get("user_id"):
                 continue
             try:

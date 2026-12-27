@@ -22,7 +22,7 @@ SETTINGS = {"language": core.LANGS, "quality": ("auto", "original", "20", "8", "
             "sleepend": ("stop", "poweroff"), "scrobble": ("on", "off"),
             "moviesound": ("level", "original"), "quiet": ("off", "on"), "subsize": ("s", "m", "l", "xl"), "autooff": ("off", "15m", "30m", "45m", "60m", "2", "4", "8"),
             "startwith": ("menu", "last", "live"), "autoupdate": ("off", "on"), "updatecheck": ("auto", "manual"),
-            "skipintro": ("off", "offer", "auto"), "substyle": ("outline", "box"), "phoneremote": ("off", "on"),
+            "skipintro": ("off", "offer", "auto"), "substyle": ("outline", "box"),
             "podstore": ("server", "device"), "bookstore": ("server", "device"),
             "spoilers": ("show", "hide"), "sounds": ("off", "low", "medium", "high"),
             "soundkind": ("click", "tap", "wood", "glass", "soft"), "badges": ("all", "missing", "off"),
@@ -32,7 +32,7 @@ SETTINGS = {"language": core.LANGS, "quality": ("auto", "original", "20", "8", "
 # audio in Matinee's language, no subtitles until turned on in the player (for that playback)
 DEFAULTS = {"screensaver": 10, "ask": 3, "audio": "auto", "subtitles": "off", "sublang": "auto", "framerate": "on",
             "saverweather": "on", "sleepend": "stop", "scrobble": "on",
-            "moviesound": "level", "quiet": "off", "subsize": "m", "autooff": "off", "startwith": "menu", "autoupdate": "off", "updatecheck": "auto", "phoneremote": "off",
+            "moviesound": "level", "quiet": "off", "subsize": "m", "autooff": "off", "startwith": "menu", "autoupdate": "off", "updatecheck": "auto",
             "skipintro": "offer", "substyle": "outline", "spoilers": "show", "sounds": "medium", "soundkind": "click",
             "badges": "all", "effects": "auto", "textsize": "normal", "motion": "full",
             "size": "auto", "sync": "on", "maxage": "off", "podstore": "server", "bookstore": "server"}
@@ -128,8 +128,6 @@ def save_settings(changes):
         tv.own_forget()
     if "display" in changes:
         display.apply_display(str(changes["display"]))
-    if "phoneremote" in changes:
-        phone_remote.apply()
     if "quiet" in changes:  # on the music, book or podcast playing, at once
         from .music_player import music
         music.quiet_changed()
@@ -213,4 +211,4 @@ def set_simple(body):
 
 # The parts after this one, loaded now that all of it is there: the next first, which loads the one after
 # it the same way, so each finds the ones before it complete as it loads
-from . import display, forecast, tv, syncing, account, phone_remote  # noqa: E402,F401
+from . import display, forecast, tv, syncing, account  # noqa: E402,F401

@@ -2,12 +2,10 @@
 
 ## The backend
 
-- It only listens on `127.0.0.1`. Two exceptions: while a device waits to take over the account from another one
+- It only listens on `127.0.0.1`. One exception: while a device waits to take over the account from another one
   ("Take Over from Another Device"), it listens on its Tailscale address, port 8766, for at most 10 minutes (the
   sending device needs the six-digit code shown on the screen, and five wrong codes end it; see
-  [Account](configuration.md#account)). And when **Phone Remote** is turned on in the settings (off by default), a
-  separate small HTTP server listens on port 8767 (`0.0.0.0`) serving only `remote/` and `/config.json` (which
-  contains the Jellyfin server address to prefill); it knows no cookie or account, and the remote talks to Jellyfin directly.
+  [Account](configuration.md#account)).
 - Only Matinee's own page can use it. Requests with a foreign `Host` header (DNS rebinding) or a foreign `Origin` are
   rejected, and commands must be sent as JSON, which other websites cannot do without a CORS preflight.
 - The page gets a secret cookie (new with every start, `HttpOnly`, `SameSite=Strict`), and every other request needs
@@ -32,9 +30,6 @@
 - What "Same on Every Device" keeps alike (the settings, the tracks chosen for a show, what was hidden)
   is stored on the Jellyfin server, among the user's display preferences for the client "kino": the server's
   administrators can read it there. No passwords, tokens or sign-ins to other servers go with it.
-- For Matinee Remote, short lists of what was heard last and what is new (music, audiobooks, podcasts) are stored there
-  too, for the client "kino-remote", with small pictures. No address, token or password of those servers goes with
-  them.
 
 ## Bluetooth
 

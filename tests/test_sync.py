@@ -195,5 +195,29 @@ class SyncOnlyWhenNeededTest(unittest.TestCase):
             mock.stop()
 
 
+class PhoneListsGoneTest(unittest.TestCase):
+    def test_the_former_phone_remotes_lists_leave_the_account_once(self):
+        """What Matinee's phone remote kept with the Jellyfin account goes, once and nothing else; its old setting does nothing."""
+        mock = MockJellyfin().start()
+        there = ("kino-remote", "kino-remote")
+        lists = lambda: mock.display_prefs[there]["CustomPrefs"]
+        mock.display_prefs[there] = {"Id": "kino-remote", "Client": "kino-remote", "SortBy": "SortName",
+                                     "CustomPrefs": {"kino-remote": '{"v":1,"shelves":[]}', "other": "kept"}}
+        c = Backend(mock.url, env=FAST, conf={"sync": "off", "phoneremote": "on"}).start()
+        try:
+            wait_for(lambda: lists() == {"other": "kept"}, timeout=8, msg="taken off, also with the sync off")
+            self.assertEqual(mock.display_prefs[there]["SortBy"], "SortName", "the rest as it was")
+            asked = lambda: sum("/DisplayPreferences/kino-remote" in r for r in mock.requests)
+            before = asked()
+            self.assertNotIn("phoneremote", {k.lower() for k in c.request("/settings")[1]}, "the old setting: nothing")
+            self.assertEqual(c.request("/settings", {"phoneremote": "on"})[0], 400, "nor can it be set")
+            time.sleep(1.5)
+            self.assertEqual(asked(), before, "asked once only")
+            self.assertEqual(json.loads((c.conf / "config.json").read_text())["phoneremote"], "on", "left in config.json")
+        finally:
+            c.stop()
+            mock.stop()
+
+
 if __name__ == "__main__":
     unittest.main()

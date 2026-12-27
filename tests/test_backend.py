@@ -1726,7 +1726,7 @@ class PoolTest(unittest.TestCase):
         self.assertEqual(out["packed"], ["gzip", True, None], "an answer asked for packed, and handed on unpacked")
 
 
-# What another Matinee or Matinee Remote asks to play (handoff_plan), in a process of its own: only what this Matinee plays
+# What another Matinee asks to play (handoff_plan), in a process of its own: only what this Matinee plays
 # itself; anything that is not of its own servers is nothing to go on with here.
 HANDOFF_PROBE = r"""
 import json, sys
@@ -2216,7 +2216,7 @@ class SettingsTest(unittest.TestCase):
         tree = ast.parse((ROOT / "backend" / "preferences.py").read_text())
         keys = next(n.value.keys for n in tree.body if isinstance(n, ast.Assign) and getattr(n.targets[0], "id", None) == "SETTINGS")
         s = self.backend.request("/settings")[1]
-        missing = {k.value for k in keys} - set(s) - {"phoneremote"}  # that one as "phoneRemote", with its address
+        missing = {k.value for k in keys} - set(s)
         self.assertEqual(missing, set())
 
     def test_settings_do_not_wait_for_a_server_that_does_not_answer(self):

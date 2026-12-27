@@ -251,11 +251,13 @@ else
 fi
 
 # systemd-journal: Matinee's log (journalctl -t kino) readable without sudo, also over SSH
-# Fedora and openSUSE: firewalld lets nobody in by itself; the phone remote, when turned on in the settings, is
-# served on 8767 (backend/phone_remote.py). Nothing listens there while it is off
-if command -v firewall-cmd >/dev/null 2>&1 && sudo firewall-cmd --state >/dev/null 2>&1; then
-  echo "==> Opening the firewall for the phone remote (8767/tcp)"
-  sudo firewall-cmd --permanent --add-port=8767/tcp >/dev/null
+# Fedora and openSUSE: until December 2026 this script opened firewalld for a phone remote on 8767, which Matinee no longer
+# has. Closed again, once: only where Matinee was set up by such a version (its unit says so, written anew below)
+UNIT=/etc/systemd/system/kino.service
+if [ -f "$UNIT" ] && ! grep -q phone-port-closed "$UNIT" && command -v firewall-cmd >/dev/null 2>&1 &&
+   sudo firewall-cmd --state >/dev/null 2>&1 && sudo firewall-cmd --permanent --query-port=8767/tcp >/dev/null 2>&1; then
+  echo "==> Closing the firewall's port of the former phone remote (8767/tcp)"
+  sudo firewall-cmd --permanent --remove-port=8767/tcp >/dev/null
   sudo firewall-cmd --reload >/dev/null
 fi
 

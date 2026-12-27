@@ -1,5 +1,6 @@
 # Starts Matinee full screen on tty1 at boot (cage + Chromium), without a desktop.
 # deploy/install.sh fills in the user and copies it to /etc/systemd/system.
+# phone-port-closed: a unit without this line is from when install.sh opened port 8767 (see there)
 [Unit]
 Description=Matinee (media center for the TV)
 # No waiting for the network: Matinee says "connecting" and signs in by itself once Jellyfin is reachable.

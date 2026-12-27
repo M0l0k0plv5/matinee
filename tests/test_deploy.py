@@ -557,6 +557,28 @@ class DeployTest(unittest.TestCase):
         conf = (ROOT / "mpv" / "mpv.conf").read_text()
         self.assertIn("osd-border-style", conf, "one of the options 0.37 does not know: without them, the check can go")
 
+    def test_install_closes_the_former_phone_remotes_port_once(self):
+        """Port 8767, opened in firewalld by an older install.sh, closed where such a one set Matinee up, and only there."""
+        install = (ROOT / "deploy" / "install.sh").read_text()
+        part = install[install.index("UNIT=/etc/systemd/system/kino.service"):install.index('echo "==> Giving $USER_NAME access')]
+        now = (ROOT / "deploy" / "kino.service.in").read_text()
+        older = "".join(line for line in now.splitlines(True) if "phone-port-closed" not in line)
+        self.assertNotEqual(now, older)
+        for unit, port, closed in ((older, "0", True), (older, "1", False), (now, "0", False), (None, "0", False)):
+            with self.subTest(unit=unit and unit[:20], port=port), tempfile.TemporaryDirectory() as d:
+                (Path(d) / "sudo").write_text('#!/bin/sh\nexec "$@"\n')
+                (Path(d) / "firewall-cmd").write_text(f'#!/bin/sh\necho "$@" >> {d}/calls\ncase "$*" in *--query-port*) exit {port};; esac\n')
+                for name in ("sudo", "firewall-cmd"):
+                    (Path(d) / name).chmod(0o755)
+                if unit:
+                    (Path(d) / "unit").write_text(unit)
+                r = subprocess.run(["sh", "-e", "-c", part.replace("/etc/systemd/system/kino.service", f"{d}/unit", 1)],
+                                   capture_output=True, text=True, env={"PATH": f"{d}:/usr/bin:/bin"})
+                self.assertEqual(r.returncode, 0, r.stderr)
+                calls = (Path(d) / "calls").read_text() if (Path(d) / "calls").exists() else ""
+                self.assertEqual("--permanent --remove-port=8767/tcp" in calls, closed)
+        self.assertNotIn("--add-port=8767", install)
+
     def test_packman_of_each_opensuse(self):
         install = (ROOT / "deploy" / "install.sh").read_text()
         for d in ('openSUSE_Leap_$(. /etc/os-release; echo "$VERSION_ID")', "openSUSE_Slowroll", "openSUSE_Tumbleweed"):
@@ -625,7 +647,7 @@ class DeployTest(unittest.TestCase):
         allowed = {"web/i18n.js", "web/genres.js", "tests/test_genres.py",
                    "backend/core.py", "backend/playback.py", "backend/tv.py",
                    "tests/test_ui.py", "tests/test_player.py",
-                   "tests/test_deploy.py", "remote/app.js",  # remote/app.js: the phone's remote, its own words
+                   "tests/test_deploy.py",
                    "docs/handbuch.md",  # the customers' manual, in German
                    "web/i18n-more.js"}  # French, Spanish and Dutch (Dutch reads as German here)
         german = []
@@ -640,8 +662,8 @@ class DeployTest(unittest.TestCase):
 
     def test_no_space_before_an_ellipsis_in_the_texts(self):
         """The texts shown write "Suche Untertitel…", never "Suche Untertitel …"; a range such as "1 … 9" may keep its
-        spaces. Checked in every string of the translation tables and of the remote."""
-        texts = ["web/i18n.js", "backend/core.py", "backend/playback.py", "backend/tv.py", "remote/app.js"]
+        spaces. Checked in every string of the translation tables."""
+        texts = ["web/i18n.js", "backend/core.py", "backend/playback.py", "backend/tv.py"]
         texts += [rel for rel in ("pro/web/i18n-more.js", "web/i18n-more.js") if (ROOT / rel).exists()]  # Pro's
         found = []
         for rel in texts:

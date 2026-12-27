@@ -69,10 +69,6 @@ in the menus as during playback:
 - **Text:** typed into the search that is open, or opens the search of the part you are in with it.
 - **A message:** shown on the screen for a few seconds.
 - **Play on:** starts a film, episode or video here, where it was left or from where it says.
-- **Matinee Remote** ([remote/](../remote/README.md)), a page for the phone, also starts what Jellyfin does not know: an
-  album, an audiobook or a podcast's episode. For the parts the phone is not signed in to, Matinee puts short lists with
-  the Jellyfin account (the music played last and new, the books and episodes begun and new), only while "Same on
-  Every Device" is on.
 
 Any command counts as someone watching, so "Still watching?" does not come. Who may control which device is
 Jellyfin's to say: a user can control their own sessions, others' only with the right to (Dashboard → Users).

@@ -14,7 +14,7 @@ import urllib.parse
 import urllib.request
 from http.server import BaseHTTPRequestHandler
 
-from . import core, diagnose, jellyfin_api, phone_remote, playback, display, offline, services, system, tv
+from . import core, diagnose, jellyfin_api, playback, display, offline, services, system, tv
 from .core import (ALLOWED_HOSTS, ALLOWED_ORIGINS, BOOT_CLOCK, conf, DISK_ERRORS, PROXIED, save_state,
     state, UI_SECRET, VERSION, WEB)
 from .jellyfin_api import conf_changing, jf, log_failure, ready, reload_token, setup_jellyfin
@@ -264,9 +264,6 @@ class Handler(BaseHTTPRequestHandler):
             return self.send(200, json.dumps(load_hidden()).encode())
         if self.path == "/diagnose":  # Settings → System → Status
             return self.send(200, json.dumps({"lines": diagnose.status_lines()}).encode())
-        if self.path == "/phoneremote.svg":  # the phone remote's address as a QR code (phone_remote.py)
-            svg = phone_remote.qr_svg()
-            return self.send(200, svg, "image/svg+xml", [("Cache-Control", "no-store")]) if svg else self.send(404, b"", "text/plain")
         if self.path == "/settings":
             server_version = jellyfin_version()
             return self.send(200, json.dumps({"language": core.LANG, "quality": playback.QUALITY, "server": core.SERVER,
@@ -292,7 +289,7 @@ class Handler(BaseHTTPRequestHandler):
                                               "bookstore": setting("bookstore"), "bookStore": offline.status("book") if services.ABS_SERVER else None,
                                               "display": str(conf.get("display", "auto")),
                                               "displayModes": display_choices() if display.IN_CAGE else None,
-                                              "bluetooth": bluetooth_there(), "wifi": wifi_there(), "hdmi": hdmi_state(), "phoneRemote": phone_remote.remote_state(),
+                                              "bluetooth": bluetooth_there(), "wifi": wifi_there(), "hdmi": hdmi_state(),
                                               "system": display.IN_CAGE, "volume": sink_volume() if display.IN_CAGE else None, "simple": simple_on(),
                                               "section": state.get("section")}).encode())
         name = "index.html" if self.path in ("/", "") else self.path.lstrip("/").split("?")[0]
@@ -890,6 +887,5 @@ def hdmi_state():
     return {"available": cec_there(), "inputs": hdmi_ok_inputs(conf.get("hdmi_inputs", [])) or []}
 
 
-# the last parts: what Matinee Remote shows of the other servers, and the messages to the phone, which need all of the
-# above (see core's end)
-from . import remote_shelf, alerts  # noqa: E402,F401
+# the last part: the messages to the phone, which need all of the above (see core's end)
+from . import alerts  # noqa: E402,F401

@@ -215,10 +215,6 @@ REMOTE_PLAYSTATE = {  # Playstate → (mpv's key, the page's key)
 REMOTE_COMMANDS = ["DisplayMessage", *REMOTE_KEYS, "Mute", "Unmute", "ToggleMute", "SetVolume",
                    "SetAudioStreamIndex", "SetSubtitleStreamIndex", "SendString"]
 REMOTE_PLAYABLE = ("Movie", "Episode", "Video", "MusicVideo")  # what "Play on" may start here: what the player plays
-# What Jellyfin's "Play" cannot name, as Matinee Remote asks for it: a message (DisplayMessage) with this header and what
-# to play as its text, in the form another Matinee hands it over (handoff_plan: one of its own channels, say). Whoever
-# Jellyfin lets control this session may send it, as any command of its remote control.
-REMOTE_PLAY_HEADER = "kino-remote-play"
 
 
 def remote_page(what):
@@ -269,30 +265,6 @@ def remote_play(data):
     threading.Thread(target=go, daemon=True).start()
 
 
-def remote_play_other(text):
-    """Matinee Remote's "play this", for what is no Jellyfin item: an album, a book or a podcast's episode of the lists
-    Matinee puts there for the phone (remote_shelf.py), by its kind and id."""
-    try:
-        what = json.loads(text or "")
-    except (TypeError, ValueError):
-        return
-    if not isinstance(what, dict) or what.get("kind") not in ("album", "book", "episode"):
-        return
-    what = {k: v for k, v in what.items() if k in ("kind", "id", "pos")}
-    from . import remote_shelf  # it needs the players and the servers' parts, which load after this one
-
-    def go():
-        try:
-            plan = remote_shelf.play_plan(what)
-            if not plan:
-                return print(f"Matinee Remote: {str(what.get('kind'))} {str(what.get('id'))[:64]} is not played here", file=sys.stderr)
-            plan()
-            broadcast("music")  # the page follows it, as if it had started it
-        except Exception as e:
-            print(f"Matinee Remote: not played ({e})", file=sys.stderr)
-    threading.Thread(target=go, daemon=True).start()
-
-
 def remote_command(kind, data):
     """A message of Jellyfin's remote control: kind "GeneralCommand", "Playstate" or "Play" with its data."""
     system.note_active()  # someone is there: no "Still watching?" and no switching off
@@ -335,9 +307,6 @@ def remote_command(kind, data):
                       str(args.get("Index", "")))
     elif name == "SendString" and isinstance(args.get("String"), str) and not playing:
         remote_page({"text": args["String"][:500]})
-    elif name == "DisplayMessage" and args.get("Header") == REMOTE_PLAY_HEADER:
-        if same_user(data):
-            remote_play_other(args.get("Text"))
     elif name == "DisplayMessage":
         text = " – ".join(str(args.get(k) or "").strip() for k in ("Header", "Text") if str(args.get(k) or "").strip())
         ms = int(args["TimeoutMs"]) if str(args.get("TimeoutMs", "")).isdigit() else 5000
