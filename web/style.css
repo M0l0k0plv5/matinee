@@ -74,14 +74,17 @@ img.logo.dark { filter: brightness(0) invert(0.96); } /* a dark logo, white on t
 body.with-nowbar .home .hero .overview { -webkit-line-clamp: 2; } /* the hero shorter by the music's bar: a line less */
 /* the music's bar at the bottom: the rows come up by its height, so it covers no tile's name before one is chosen */
 body.with-nowbar .home .hero { height: calc(50vh - var(--nowbar-room)); }
-.home .rows { flex: 1; overflow: hidden; /* what peeks in at the bottom fades out rather than being cut off */
-  -webkit-mask-image: linear-gradient(to bottom, #000 calc(100% - 2.5rem), transparent calc(100% - 0.5rem));
-          mask-image: linear-gradient(to bottom, #000 calc(100% - 2.5rem), transparent calc(100% - 0.5rem)); }
+/* What moves out at the top and what peeks in at the bottom fades out rather than being cut off. The box reaches up into
+   the empty foot of the hero for that (--fade-top, its padding there): the rows start where the hero ends, whole, and
+   fade above that line only. Cut at the line itself, a page moved a few pixels stood with its round buttons cut flat. */
+.home .rows { --fade-top: var(--sp-6); flex: 1; overflow: hidden; margin-top: calc(-1 * var(--fade-top)); padding-top: var(--fade-top);
+  -webkit-mask-image: linear-gradient(to bottom, transparent, #000 calc(var(--fade-top) * 0.65), #000 calc(100% - 2.5rem), transparent calc(100% - 0.5rem));
+          mask-image: linear-gradient(to bottom, transparent, #000 calc(var(--fade-top) * 0.65), #000 calc(100% - 2.5rem), transparent calc(100% - 0.5rem)); }
 /* the music's bar: the rows fade out above it, so nothing peeks through it from behind (its glass shows what lies
    under it) */
 body.with-nowbar .home .rows { --bar-room: var(--nowbar-room);
-  -webkit-mask-image: linear-gradient(to bottom, #000 calc(100% - var(--bar-room) - 2.5rem), transparent calc(100% - var(--bar-room) - 0.5rem));
-          mask-image: linear-gradient(to bottom, #000 calc(100% - var(--bar-room) - 2.5rem), transparent calc(100% - var(--bar-room) - 0.5rem)); }
+  -webkit-mask-image: linear-gradient(to bottom, transparent, #000 calc(var(--fade-top) * 0.65), #000 calc(100% - var(--bar-room) - 2.5rem), transparent calc(100% - var(--bar-room) - 0.5rem));
+          mask-image: linear-gradient(to bottom, transparent, #000 calc(var(--fade-top) * 0.65), #000 calc(100% - var(--bar-room) - 2.5rem), transparent calc(100% - var(--bar-room) - 0.5rem)); }
 .rows-track { position: relative; transition: transform var(--dur-glide) var(--glide); will-change: transform; }
 
 /* Rows */
@@ -687,7 +690,6 @@ body:has(#nowbar:not([hidden])) .settings { padding-bottom: var(--sp-28); } /* a
 .card.round .art { border-radius: var(--r-round); }
 .card.round { text-align: center; }
 .grid .card.sq { contain-intrinsic-size: auto var(--poster-w) auto calc(var(--poster-w) + 3.2rem); }
-.music-home .rows { padding-top: 0; }
 /* the fan on an artist's page: before the poster's own rule that a picture fills it */
 .hero .poster .mosaic img { position: absolute; top: 0; left: 50%; height: 100%; width: auto; aspect-ratio: 1; object-fit: cover;
   border-radius: var(--r-sm); box-shadow: var(--shadow-rest); transform-origin: 50% 90%;
@@ -750,7 +752,8 @@ body:has(#nowbar:not([hidden])) .settings { padding-bottom: var(--sp-28); } /* a
   transform: translateX(-50%); font-size: var(--t-caption); font-weight: var(--w-regular); color: var(--text); white-space: nowrap; pointer-events: none; }
 .np-buttons .np-speed { min-width: 5.4rem; justify-content: center; font-variant-numeric: tabular-nums; }
 .np-up { margin: var(--sp-8) 0 var(--sp-2); font-size: var(--t-body); color: var(--muted); font-weight: var(--w-regular); }
-.np-queue { flex: 1; overflow: hidden; padding: 0 0 var(--sp-8); margin: 0 calc(-1 * var(--sp-5)); }
+.np-queue { --fade-top: var(--sp-2); flex: 1; overflow: hidden; padding: var(--fade-top) 0 var(--sp-8); margin: calc(-1 * var(--fade-top)) calc(-1 * var(--sp-5)) 0; /* as .home .rows */
+  -webkit-mask-image: linear-gradient(to bottom, transparent, #000 var(--fade-top)); mask-image: linear-gradient(to bottom, transparent, #000 var(--fade-top)); }
 .np-queue-track { position: relative; transition: transform var(--dur-glide) var(--glide); will-change: transform; }
 .nowplaying [hidden] { display: none !important; } /* their display: flex would win over the attribute */
 .np-cover.radio { display: grid; place-items: center; }
@@ -901,10 +904,10 @@ body:has(#view > .menu) #nowbar { display: none; }
 .epg-head { position: relative; height: 2.2rem; margin-left: calc(var(--pad) + var(--epg-ch)); overflow: hidden; color: var(--muted); font-size: var(--t-callout); }
 .epg-head span { position: absolute; top: 0; }
 .epg-times { position: absolute; inset: 0; transform: translateX(var(--epg-x)); transition: transform var(--dur-glide-fast) var(--glide); }
-.epg-box { position: relative; flex: 1; overflow: hidden;
-  -webkit-mask-image: linear-gradient(to bottom, #000 calc(100% - 2.5rem), transparent calc(100% - 0.5rem));
-          mask-image: linear-gradient(to bottom, #000 calc(100% - 2.5rem), transparent calc(100% - 0.5rem)); }
-.epg-track { transition: transform var(--dur-glide-fast) var(--glide); }
+.epg-box { --fade-top: var(--sp-2); position: relative; flex: 1; overflow: hidden; margin-top: calc(-1 * var(--fade-top)); padding-top: var(--fade-top); /* as .home .rows */
+  -webkit-mask-image: linear-gradient(to bottom, transparent, #000 var(--fade-top), #000 calc(100% - 2.5rem), transparent calc(100% - 0.5rem));
+          mask-image: linear-gradient(to bottom, transparent, #000 var(--fade-top), #000 calc(100% - 2.5rem), transparent calc(100% - 0.5rem)); }
+.epg-track { position: relative; transition: transform var(--dur-glide-fast) var(--glide); }
 .epg-now { position: absolute; top: 0; bottom: 0; width: 2px; background: var(--live-ink); z-index: 1; pointer-events: none;
   left: calc(var(--pad) + var(--epg-ch) + var(--now-x)); transform: translateX(var(--epg-x)); transition: transform var(--dur-glide-fast) var(--glide); }
 .epg-row { display: flex; height: 4.4rem; }

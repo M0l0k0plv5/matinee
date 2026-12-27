@@ -79,7 +79,7 @@ async function stageArt(url, wall, shape = "square", own = false) {
 // laid out, without their gliding (offsetTop leaves transforms out).
 function fitCoverArt(pic = [...document.querySelectorAll("#stage-art .cover-art")].pop()) {
   if (!pic) return;
-  const below = view.querySelector(".menu .shelf > :first-child, .home .rows");
+  const below = view.querySelector(".menu .shelf > :first-child, .home .rows-track");
   if (!below) return pic.style.removeProperty("--room");
   let top = 0;
   for (let el = below; el; el = el.offsetParent) top += el.offsetTop;

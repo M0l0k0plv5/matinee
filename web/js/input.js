@@ -346,7 +346,7 @@ function wheelMove(el, transform, glide) {
 const movedY = (el) => -(parseFloat(/translate3d\([^,]+,\s*(-?[\d.]+)px/.exec(el.style.transform)?.[1]) || 0);
 function moveEnd(box) {
   if (box.matches(".rows-track")) return trackEnd(box);
-  if (box.matches(".np-queue-track")) return Math.max(0, box.scrollHeight - box.parentElement.clientHeight);
+  if (box.matches(".np-queue-track")) return Math.max(0, box.scrollHeight - box.parentElement.clientHeight + parseFloat(getComputedStyle(box.parentElement).paddingTop));
   return Math.max(0, box.offsetTop + box.scrollHeight - innerHeight); // a grid or detail page, as slidePage
 }
 function scrollable(el) { // the nearest box that scrolls by itself (a list of songs), the page's own view last

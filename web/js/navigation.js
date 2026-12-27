@@ -199,8 +199,9 @@ function slideQueue(row, smooth, at = 0.5) {
   if (!track) return;
   const foot = parseFloat(getComputedStyle(document.documentElement).getPropertyValue("--edge-bottom")) / 100 * innerHeight;
   const keep = Math.max(parseFloat(getComputedStyle(box).paddingBottom) || 0, foot - (innerHeight - box.getBoundingClientRect().bottom));
-  const max = Math.max(0, track.scrollHeight - (box.clientHeight - keep));
-  const y = Math.min(max, Math.max(0, row.offsetTop + row.offsetHeight / 2 - box.clientHeight * at));
+  const high = box.clientHeight - parseFloat(getComputedStyle(box).paddingTop); // the songs start below it (its fade)
+  const max = Math.max(0, track.scrollHeight - (high - keep));
+  const y = Math.min(max, Math.max(0, row.offsetTop + row.offsetHeight / 2 - high * at));
   slide(track, `translate3d(0,${-y}px,0)`, smooth);
 }
 
@@ -304,11 +305,16 @@ function focusEl(el, smooth = true) {
     // no row cut through its titles at the top (the bottom half of them showed): one only partly moved out comes in
     // wholly if the focused row still fits below it; near the end, where the last row stands at the bottom, one mostly
     // in view stays so (its titles whole, its pictures cut), rather than the last rows standing at the top over empty
-    // room; otherwise it goes out wholly
-    const cut = [...track.children].find((row) => row.offsetTop < y && row.offsetTop + row.offsetHeight > y);
+    // room; otherwise it goes out wholly, as a row of buttons always does: low as it is, it leaves little room, and
+    // round buttons cut through look broken
+    // (its buttons reach almost to its end: out of the room above the rows too, where they fade; a row of tiles ends in
+    // as much empty room)
+    const fade = parseFloat(getComputedStyle(track.parentElement).paddingTop);
+    const end = (row) => row.offsetTop + row.offsetHeight + (row.querySelector(".chips") ? fade : 0);
+    const cut = [...track.children].find((row) => row.offsetTop < y && end(row) > y);
     if (cut && r.offsetTop + r.offsetHeight + foot <= cut.offsetTop + seen) y = cut.offsetTop;
-    else if (cut && !(y < r.offsetTop && cut.offsetTop + cut.offsetHeight - y >= 0.4 * cut.offsetHeight)) {
-      y = Math.min(r.offsetTop, cut.offsetTop + cut.offsetHeight);
+    else if (cut && (cut.querySelector(".chips") || !(y < r.offsetTop && cut.offsetTop + cut.offsetHeight - y >= 0.4 * cut.offsetHeight))) {
+      y = Math.min(r.offsetTop, end(cut));
     }
     // a row taller than the room (many buttons in lines): far enough for the focused one's
     // line to show, rather than its top staying at the top and the lower lines out of sight

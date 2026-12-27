@@ -1536,7 +1536,8 @@ class UiTest(UiBase):
                 self.b.js("focusEl($('[data-k^=resume-]'))")  # the start comes up on its first button: no title's card
                 self.b.wait_js("$('#stage-art .cover-art.on')", timeout=15, msg=f"the card at {w}×{h}")
                 bar, card, title, rows = self.b.js("""[$('.tabbar'), $('#stage-art .cover-art.on'), $('#hero .title, #hero .logo'),
-                  $('.home .rows')].map((e) => { const r = e.getBoundingClientRect(); return [r.left, r.top, r.right, r.bottom]; })""")
+                  $('.home .rows')].map((e) => { const r = e.getBoundingClientRect(); // the rows below their box's padding, where they fade
+                  return [r.left, r.top + (e.matches('.rows') ? parseFloat(getComputedStyle(e).paddingTop) : 0), r.right, r.bottom]; })""")
                 self.assertGreaterEqual(card[1], bar[3] + 6, f"{w}×{h} {size}: below the bar")
                 self.assertLessEqual(card[3], rows[1], f"{w}×{h} {size}: above the rows, not behind them")
                 self.assertGreaterEqual(card[0], title[2], f"{w}×{h} {size}: right of the title")
@@ -2117,6 +2118,56 @@ class UiTest(UiBase):
         self.b.wait_js("current.name === 'menu'")
         self.mouse("mouseMoved", ".menu .tiles .f")
         self.assertEqual(self.b.js("getComputedStyle($('#mouseback')).display"), "none", "none on the main menu")
+
+    def lightness(self, x, y, width, height):
+        """What the screen shows there, pixel by pixel: a list of rows of the red channel's values."""
+        shot = self.b.call("Page.captureScreenshot", format="png", clip={"x": x, "y": y, "width": width, "height": height, "scale": 1})
+        flat = self.b.js(f"""(async () => {{ const i = new Image(); i.src = "data:image/png;base64,{shot['data']}"; await i.decode();
+            const c = document.createElement("canvas"); c.width = i.width; c.height = i.height;
+            const g = c.getContext("2d"); g.drawImage(i, 0, 0);
+            return [...g.getImageData(0, 0, i.width, i.height).data].filter((_, n) => n % 4 === 0); }})()""")
+        return [flat[n:n + width] for n in range(0, len(flat), width)]
+
+    def test_buttons_moved_a_little_are_not_cut_flat(self):
+        """One row under the buttons: the page can move a few pixels only (the wheel), and stood there with the round
+        buttons cut flat at the top. Whole after so little, and further up they fade out, without an edge."""
+        self.b.key("ArrowDown")
+        self.at_rest()
+        try:
+            self.b.js("""document.head.insertAdjacentHTML("beforeend", `<style id="plainback">#backdrop, #stage-art, .home .hero > * {
+                visibility: hidden !important; } body { background: #000 !important; } .rows-track { transition: none !important; }</style>`)""")
+            box = self.b.js("(() => { const r = $('.rows-track .chip').getBoundingClientRect(); return [r.left, r.top, r.width, r.height].map(Math.floor); })()")
+            def chip(moved):
+                self.b.js(f"$('.rows-track').style.transform = 'translate3d(0,{-moved}px,0)'")
+                self.b.js("new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)))")
+                return self.lightness(box[0] - 2, box[1] - moved - 2, box[2] + 4, box[3] + 4)
+            whole = chip(-40)  # far below the edge
+            self.assertGreater(max(map(max, whole)), 100, "the button is there")
+            end = self.b.js("trackEnd($('.rows-track'))")
+            self.assertTrue(10 < end < 20, f"this page moves a few pixels only: {end}")
+            for moved in range(0, int(end) + 2):
+                off = max(abs(p - q) for a, b in zip(chip(moved), whole) for p, q in zip(a, b))
+                self.assertLessEqual(off, 12, f"moved {moved} px: the button as it is elsewhere")
+            # half out: down its left part, free of the symbol, past the light rim at its top, no step to its full lightness
+            column = [row[box[3] // 2 + 2] for row in chip(35)][4:box[3] - 8]
+            step = max(b - a for a, b in zip(column, column[1:]))
+            self.assertLess(step, max(column) * 0.3, f"it fades out, not cut: {column}")
+        finally:
+            self.b.js("$('#plainback')?.remove()")
+
+    def test_the_focus_leaves_no_buttons_cut_through(self):
+        """Larger text: the row under the buttons no longer fits with them. They go out wholly, not halfway."""
+        try:
+            self.b.js("document.documentElement.style.setProperty('--t-scale', '1.15'); focusEl($('[data-k=libs-0]'), false)")
+            self.b.key("ArrowDown")
+            self.at_rest()
+            self.assertEqual(self.focus(), "resume-0")
+            moved, foot, top = self.b.js("[movedY($('.rows-track')), $('.rows-track .chip').getBoundingClientRect().bottom, "
+                                         "$('.home .rows').getBoundingClientRect().top]")
+            self.assertGreater(moved, 0, "it does not fit with them")
+            self.assertLessEqual(foot, top, "the buttons out of view, out of the fade above the rows too")
+        finally:
+            self.b.js("document.documentElement.style.removeProperty('--t-scale')")
 
     def test_the_wheel_moves_as_far_as_the_fingers(self):
         """A trackpad's small steps move the page and, sideways, the row under the pointer as far as they go (no
@@ -3402,7 +3453,7 @@ class UiMusicTest(UiBase):
 
     def test_no_row_cut_through_at_the_top(self):
         self.open_music()
-        cut = """(() => { const top = $('.home .rows').getBoundingClientRect().top;
+        cut = """(() => { const box = $('.home .rows'), top = box.getBoundingClientRect().top + parseFloat(getComputedStyle(box).paddingTop);
             return [...document.querySelectorAll('.home .row')].filter((r) => { const b = r.getBoundingClientRect();
               return b.top < top - 1 && b.bottom > top + 1; }).map((r) => r.querySelector('h2').textContent); })()"""
         for _ in range(6):  # down to the last row, where the rows move only as far as the last one ends at the bottom

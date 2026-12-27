@@ -13,7 +13,9 @@ let epg = null;
 const EPG_PX = 7; // a minute's width
 function epgScroll(el, smooth) {
   const box = el.closest(".epg-box"), track = box.querySelector(".epg-track"), row = el.closest(".epg-row");
-  const y = Math.max(0, Math.min(row.offsetTop - box.clientHeight * 0.3, track.scrollHeight - box.clientHeight));
+  // whole channels only: the one at the top never cut through (at the end the last one a little higher instead)
+  const seen = box.clientHeight - parseFloat(getComputedStyle(box).paddingTop), high = row.getBoundingClientRect().height; // not a whole number of pixels
+  const y = Math.max(0, Math.min(Math.round((row.offsetTop - seen * 0.3) / high), Math.ceil((track.scrollHeight - seen) / high))) * high;
   slide(track, `translate3d(0,${-y}px,0)`, smooth);
   const line = row.querySelector(".epg-line").clientWidth, left = el.offsetLeft, width = Math.min(el.offsetWidth, line * 0.6);
   if (left < epg.x) epg.x = Math.max(0, left - 30 * EPG_PX);
