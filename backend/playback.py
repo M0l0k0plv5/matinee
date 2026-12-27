@@ -24,12 +24,14 @@ LATE_SUB_TIMEOUT = 300  # Jellyfin takes a minute or two to take subtitles out o
 TEXT_SUBS = {"subrip": "srt", "srt": "srt", "ass": "ass", "ssa": "ass", "webvtt": "vtt", "vtt": "vtt"}
 
 
-def measure_bandwidth(url, size=0, seconds=2.0, enough=None, settle=0.5):
+def measure_bandwidth(url, size=0, seconds=2.0, enough=None, settle=0.5, at=None):
     """Bits per second, from downloading part of the file for a moment (None if that fails).
     The first `settle` seconds are not counted: buffers along the way and the provider's shaper let a burst of a
     megabyte or more through at once, which made a 10 Mbit/s line look like 30. Stops early once the line has
-    been faster than `enough` for half a second after that, so at home playback starts after about a second."""
-    req = urllib.request.Request(url, headers={"Range": f"bytes={size // 10}-"})
+    been faster than `enough` for half a second after that, so at home playback starts after about a second.
+    at: the byte to begin at, else a tenth into the file; what is left from there may be over in no time, which says
+    how fast it is at least."""
+    req = urllib.request.Request(url, headers={"Range": f"bytes={size // 10 if at is None else at}-"})
     got, first, base = 0, None, None  # base: (seconds, bytes) when the settling time was over
     start = time.monotonic()
     try:
@@ -54,6 +56,8 @@ def measure_bandwidth(url, size=0, seconds=2.0, enough=None, settle=0.5):
     if base and end - base[0] > 0.2 and got > base[1]:
         return (got - base[1]) * 8 / (end - base[0])
     elapsed = end - (first or start)  # a file too short to get past the settling time
+    if at is not None:
+        elapsed = max(elapsed, 0.21)
     return got * 8 / elapsed if got and elapsed > 0.2 else None
 
 

@@ -339,6 +339,61 @@ class PlayerStreamSilentTest(PlayerBase):
         self.assertEqual(self.starts(), ["m1"])
 
 
+class PlayerSupplyTest(PlayerBase):
+    """A connection down to a trickle, or dead, on a line that is fine: made anew while there is film in hand."""
+    speed = 1
+    env = {"KINO_SUPPLY_WINDOW": "2"}
+    drip = 400  # bytes every half second
+
+    def drips(self):
+        """Play a film whose first connection only trickles past its half."""
+        self.mock.stream_silent, self.mock.stream_drip = self.video.stat().st_size // 2, self.drip
+        self.play("m1", resume=False)
+        wait_for(lambda: self.pos() > 1, msg="a moment in")
+        self.mock.stream_silent = 0  # the next connection is fine
+
+    def test_the_picture_does_not_stand(self):
+        self.drips()
+        stood, began = 0, time.monotonic()
+        while (self.pos() or 0) < VIDEO_SECONDS - 3 and time.monotonic() - began < VIDEO_SECONDS + 15:
+            stood += bool(self.backend.mpv("get_property", "paused-for-cache"))
+            time.sleep(0.25)
+        self.assertGreater(self.pos(), VIDEO_SECONDS - 4, self.backend.logtext()[-1500:])
+        self.assertLess(stood * 0.25, 3, "over in a moment, if it is seen at all")
+        self.assertIn("another connection is faster", self.backend.logtext())
+        self.assertLessEqual(len(self.mock.reports_for("/Playing")), 2, "loaded again once at most")
+
+    def test_a_line_that_is_slow_itself_is_left_alone(self):
+        self.drips()
+        self.mock.stream_rate = 2 * self.drip  # for every other connection too
+        wait_for(lambda: self.backend.logtext().count("as the line does") >= 2, timeout=40, msg="tried, and tried again")
+        time.sleep(3)
+        self.assertNotIn("another connection is faster", self.backend.logtext())
+        self.assertEqual(len(self.mock.reports_for("/Playing")), 1, "not loaded again")
+        self.assertTrue(self.status()["playing"])
+
+    def test_paused_by_hand_it_is_not_loaded_again(self):
+        self.drips()
+        self.key("PLAY")
+        time.sleep(12)
+        self.assertTrue(self.backend.mpv("get_property", "pause"))
+        self.assertEqual(len(self.mock.reports_for("/Playing")), 1)
+
+
+class PlayerSilentConnectionTest(PlayerBase):
+    """A connection fallen silent is given up by mpv itself and made anew, with nothing to be seen of it."""
+    speed = 1
+    env = {"KINO_SILENT": "2"}
+
+    def test_nothing_is_loaded_again(self):
+        self.mock.stream_silent = self.video.stat().st_size // 2
+        self.play("m1", resume=False)
+        self.mock.stream_silent = 0
+        self.wait_stopped(timeout=40)
+        self.assertEqual(len(self.mock.reports_for("/Playing")), 1, self.backend.logtext()[-1500:])
+        self.assertTrue(self.mock.lib.userdata["m1"]["Played"], "to its end")
+
+
 class PlayerHeldUpTest(PlayerBase):
     """mpv does not answer for a while (its computer busy, the sound server silent), or takes its time over one command:
     Matinee goes on watching it. It took that for mpv's end, and at the end of the episode the last picture stood for ever."""
