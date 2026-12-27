@@ -2081,6 +2081,13 @@ class UiTest(UiBase):
         self.assertEqual(self.b.js("$('[data-k=resume-1] .label').title"), long, "a cut title shows all of itself")
         self.mouse("mouseMoved", "[data-k=resume-0] .label")
         self.assertEqual(self.b.js("$('[data-k=resume-0] .label').title"), "", "one that fits: nothing besides")
+        for kind in ("overview", "ep-overview"):
+            self.b.js("""document.body.insertAdjacentHTML('beforeend', `<div id="cut" class="%s" style="position: fixed; z-index: 99;
+                top: 0; left: 0; width: 300px; background: #000">${'Word '.repeat(200)}</div>`)""" % kind)
+            self.assertTrue(self.b.js("$('#cut').scrollHeight > $('#cut').clientHeight + 1"), "cut short")
+            self.mouse("mouseMoved", "#cut")
+            self.assertEqual(self.b.js("$('#cut').title"), "", f"{kind}: a description puts no box of the browser's over the page")
+            self.b.js("$('#cut').remove()")
         self.mouse("mouseMoved", "[data-k=resume-1]")
         self.b.key("ArrowLeft")
         self.assertFalse(self.b.js(pointer), "a key hides it")

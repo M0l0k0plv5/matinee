@@ -291,9 +291,10 @@ document.addEventListener("mousemove", (e) => {
   hoverFocus(pointed(e.target));
   fullTitle(e.target);
 });
-// a label cut short (… or a clamped line) tells all of itself where the pointer rests on it
+// a label cut short (… or a clamped line) tells all of itself where the pointer rests on it; not a description: that is
+// a whole paragraph, and the browser's black box lay over the page with what a click opens anyway
 function fullTitle(el) {
-  if (!(el instanceof HTMLElement) || el.title || el.children.length) return;
+  if (!(el instanceof HTMLElement) || el.title || el.children.length || el.matches(".overview, .ep-overview")) return;
   if (el.scrollWidth <= el.clientWidth + 1 && el.scrollHeight <= el.clientHeight + 1) return;
   const text = el.textContent.trim();
   if (text) el.title = text;
