@@ -3835,6 +3835,23 @@ class UiMusicTest(UiBase):
         self.b.key("MediaRewind")  # within its first seconds: the song before
         self.b.wait_js("$('.np-title').textContent === 'Song 1'", msg="previous song")
 
+    def test_the_queue_cuts_no_song_through(self):
+        """The song playing stands near the top of the queue, the focused one in its middle: the songs before it whole
+        or not there, never the lower half of a title right under the heading."""
+        self.b.js("navigate('album', {id: 'al1'})")
+        self.b.wait_js("document.querySelectorAll('.track').length === 3", msg="album page")
+        self.b.key("Enter")
+        self.b.wait_js("current.name === 'nowplaying' && $('.np-queue .track')", msg="now playing with its queue")
+        self.b.js("$('.np-queue').innerHTML = `<div class=\"np-queue-track\">${trackRows(Array.from({length: 40}, (_, i) => "
+                  "({id: `q${i}`, title: i % 5 ? `Song ${i}` : 'A long title on two lines '.repeat(5), artist: 'Someone', duration: 100})), 'queue', true)}</div>`")
+        for n in (0, 4, 8, 13, 22, 39):
+            for at in (0.15, 0.5):
+                cut, inside = self.b.js(f"""(() => {{ const box = $('.np-queue'), rows = [...$('.np-queue-track').children];
+                    slideQueue(rows[{n}], false, {at});
+                    const b = box.getBoundingClientRect(), top = b.top + parseFloat(getComputedStyle(box).paddingTop), at = (r) => r.getBoundingClientRect();
+                    return [rows.filter((r) => at(r).top < top - 1 && at(r).bottom > top + 1).length, at(rows[{n}]).top >= top - 1 && at(rows[{n}]).bottom <= b.bottom]; }})()""")
+                self.assertEqual((cut, inside), (0, True), f"song {n} at {at}")
+
     def test_the_queues_last_song_stays_clear_of_the_screens_foot(self):
         self.b.js("navigate('album', {id: 'al1'})")
         self.b.wait_js("document.querySelectorAll('.track').length === 3", msg="album page")

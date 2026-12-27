@@ -201,7 +201,10 @@ function slideQueue(row, smooth, at = 0.5) {
   const keep = Math.max(parseFloat(getComputedStyle(box).paddingBottom) || 0, foot - (innerHeight - box.getBoundingClientRect().bottom));
   const high = box.clientHeight - parseFloat(getComputedStyle(box).paddingTop); // the songs start below it (its fade)
   const max = Math.max(0, track.scrollHeight - (high - keep));
-  const y = Math.min(max, Math.max(0, row.offsetTop + row.offsetHeight / 2 - high * at));
+  let y = Math.min(max, Math.max(0, row.offsetTop + row.offsetHeight / 2 - high * at));
+  // whole songs only: the one the top edge would cut through is shown, at the end of the queue left out
+  const cut = [...track.children].find((r) => r.offsetTop < y && r.offsetTop + r.offsetHeight > y);
+  if (cut) y = y < max ? cut.offsetTop : cut.offsetTop + cut.offsetHeight;
   slide(track, `translate3d(0,${-y}px,0)`, smooth);
 }
 
