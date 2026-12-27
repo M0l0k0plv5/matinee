@@ -129,6 +129,7 @@
   --sp-28: 7rem;
   --edge: calc(4.5 * var(--u));                 /* the page's edge left and right */
   --edge-bottom: 5.5vh;          /* kept free at the screen's foot: a TV may cut its edge off (60 of 1080 px is a common safe margin) */
+  --fade-page: 2.5rem;           /* over how much a long page fades out at the screen's top */
   --edge-top: 5.5vh;             /* and at its top, where the bar of parts stands */
   /* where that bar ends: its padding and edge, a tab's padding and its line of text (style.css: .tabbar, .tab) */
   --bar-bottom: calc(var(--edge-top) + 2 * var(--sp-1) + 2 * var(--sp-2) + 1.25 * var(--t-callout) + 2px);

@@ -2236,6 +2236,44 @@ class UiTest(UiBase):
         finally:
             self.b.js("$('#plainback')?.remove()")
 
+    def test_a_long_page_fades_out_at_the_top(self):
+        """What a long page moves out at the screen's top fades out, a title or a tile is not cut through: the pages that
+        move themselves (a grid) and those that scroll (a film's). At its start nothing is faded."""
+        faded = "getComputedStyle(view).maskImage !== 'none'"
+        def edge(there):  # the tile or picture laid across the screen's top, plain: how light it is from there down
+            self.b.js(f"""$('{there}').insertAdjacentHTML('beforeend', `<div id="across" style="position: absolute; z-index: 9; left: 300px;
+                width: 20px; height: 9000px; top: 0; background: #fff"></div>`)""")
+            self.b.js("new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)))")
+            light = [row[0] for row in self.lightness(305, 0, 1, 80)]
+            self.b.js("$('#across').remove()")
+            return light
+        def fades(light, what):
+            self.assertLess(light[0], 90, f"{what}: gone at the very top: {light}")
+            self.assertGreater(light[-1], 250, f"{what}: whole further down: {light}")
+            self.assertLess(max(b - a for a, b in zip(light, light[1:])), 40, f"{what}: no edge: {light}")
+        self.open_library("Movies")
+        self.b.wait_js("document.querySelectorAll('.grid .card').length >= 12", msg="library grid")
+        self.at_rest()
+        self.assertFalse(self.b.js(faded), "a grid's start: nothing leaves it")
+        self.b.js("focusEl([...document.querySelectorAll('.grid .card')].pop(), false)")
+        self.assertGreater(self.b.js("movedY($('.grid-page'))"), 0, "moved")
+        fades(edge(".grid-page"), "a grid")
+        self.b.js("focusEl($('.grid .card'), false)")
+        self.assertFalse(self.b.js(faded), "back at the start")
+        self.b.js("$('.grid .card').click()")
+        self.b.wait_js("current.name === 'item' && !!$('.detail')", msg="a film's page")
+        self.at_rest()
+        self.assertFalse(self.b.js(faded), "a film's page at its start")
+        self.b.js("$('.detail').style.minHeight = '3000px'; view.scrollTo({ top: 400, behavior: 'instant' })")
+        self.b.wait_js(faded, msg="scrolled")
+        fades(edge(".detail"), "a film's page")
+        self.assertTrue(self.b.js("!!$('#stage-art') && !view.contains($('#stage-art'))"), "its picture behind it, whole to the edge")
+        self.b.js("view.scrollTo({ top: 0, behavior: 'instant' })")
+        self.b.wait_js(f"!({faded})", msg="at its start again")
+        self.b.js("navigate('menu', {})")
+        self.b.wait_js("current.name === 'menu' && !!$('.menu')", msg="the main menu")
+        self.assertEqual(self.b.js("document.querySelectorAll('#stage-art').length"), 1, "the film's picture went with its page")
+
     def test_the_focus_leaves_no_buttons_cut_through(self):
         """Larger text: the row under the buttons no longer fits with them. They go out wholly, not halfway."""
         try:

@@ -202,11 +202,13 @@ body.with-nowbar .home .rows { --bar-room: var(--nowbar-room);
 
 /* Grid */
 #view.still { overflow: hidden; } /* see render */
+/* a long page moved up: what leaves at the screen's top fades out, a title or a button is not cut through (softTop) */
+#view.past { -webkit-mask-image: linear-gradient(to bottom, transparent, #000 var(--fade-page)); mask-image: linear-gradient(to bottom, transparent, #000 var(--fade-page)); }
 .wheeling { transition: none !important; } /* moved by the fingers on a trackpad: no glide behind them (input.js) */
 .grid-page, .moving { position: relative; transition: transform var(--dur-glide) var(--glide); will-change: transform; }
 /* at a page's end its last tiles stay above the screen's foot, focused and grown too (a TV cuts its edge off) */
 .grid-page, .moving, .detail { padding-bottom: var(--edge-bottom); }
-.detail .row, .detail .chips { scroll-margin-bottom: var(--edge-bottom); } /* a row brought into view (scrollIntoView): as far */
+.detail .row, .detail .chips { scroll-margin: var(--fade-page) 0 var(--edge-bottom); } /* a row brought into view (scrollIntoView): as far */
 /* the music's bar at the foot: the last row ends above it, not under it (the rows' track: navigation.js) */
 body.with-nowbar :is(.grid-page, .moving, .detail) { padding-bottom: calc(var(--nowbar-room) + var(--sp-6)); }
 body.with-nowbar .detail :is(.row, .chips) { scroll-margin-bottom: calc(var(--nowbar-room) + var(--sp-6)); }

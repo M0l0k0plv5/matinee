@@ -344,6 +344,7 @@ const wheeling = new Set();
 function wheelMove(el, transform, glide) {
   if (!glide) { el.classList.add("wheeling"); wheeling.add(el); } // following the fingers: no glide behind them
   el.style.transform = transform;
+  softTop(el);
 }
 const movedY = (el) => -(parseFloat(/translate3d\([^,]+,\s*(-?[\d.]+)px/.exec(el.style.transform)?.[1]) || 0);
 function moveEnd(box) {

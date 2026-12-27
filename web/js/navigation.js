@@ -76,6 +76,10 @@ async function render(entry, focusKey, scrollTop = 0) {
   entry.focusKey = focusKey;
   entry.shownAt = Date.now();
   view.scrollTop = scrollTop;
+  // a long page's picture stands behind the page, not in it: the page fades out at the top over it (style.css, #view.past)
+  const art = view.querySelector(".detail, .grid-page") && view.querySelector("#stage-art");
+  if (art) view.before(art);
+  softTop();
   readableOverview();
   // a page with nothing to pick but its bar: the part shown there
   const el = (focusKey && view.querySelector(`[data-k="${CSS.escape(focusKey)}"]`)) || view.querySelector("[data-autofocus]")
@@ -212,7 +216,16 @@ function slide(el, transform, smooth) {
   if (!smooth) el.style.transition = "none";
   el.style.transform = transform;
   if (!smooth) { el.offsetWidth; el.style.transition = ""; }
+  softTop(el);
 }
+
+// A long page moved up (page), or scrolled where it scrolls: what leaves at the screen's top fades out (style.css). Not at
+// its start, where nothing leaves and a picture behind the title reaches the edge.
+function softTop(page) {
+  if (page && !page.matches(".grid-page, .moving")) return;
+  view.classList.toggle("past", (page ? movedY(page) : view.scrollTop) > 0);
+}
+view.addEventListener("scroll", () => softTop(), { passive: true });
 
 // A grid page or a detail page moves with transforms (smoother than scrolling, which starts over with every key): the
 // focused grid row, setting or song centered; near the top (the sort bar, the first settings) the page stays at its start

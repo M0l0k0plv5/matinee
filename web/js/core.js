@@ -4,6 +4,10 @@
 
 const $ = (s, el = document) => el.querySelector(s);
 const view = $("#view");
+// Another page: the picture of the last one goes with it, also where it stands behind the page (see render)
+const { get: htmlOf, set: setHtml } = Object.getOwnPropertyDescriptor(Element.prototype, "innerHTML");
+Object.defineProperty(view, "innerHTML", { get() { return htmlOf.call(this); },
+  set(html) { if (this.previousElementSibling?.id === "stage-art") this.previousElementSibling.remove(); setHtml.call(this, html); } });
 const TICKS = 10_000_000;
 const JSON_HEADERS = { "Content-Type": "application/json" };  // the backend rejects anything else
 const FIELDS = "Fields=Overview,Genres,ProductionYear,OfficialRating,CommunityRating,RunTimeTicks,ChildCount&EnableImageTypes=Primary,Backdrop,Logo,Thumb&ImageTypeLimit=1";
