@@ -340,7 +340,7 @@ function countBadge(c, chip = false) {
   if (done && BADGE_MODE === "missing") return "";
   const text = done ? `✓ ${c[1]}` : `${c[0]}/${c[1]}`;
   const tip = done ? t("allEpisodes") : (c[1] - c[0] === 1 ? t("episodeMissingOne") : t("episodesMissing", { n: c[1] - c[0] }));
-  return `<span class="count-badge${chip ? " in-chip" : ""} ${done ? "complete" : "incomplete"}" title="${esc(tip)}">${esc(text)}</span>`;
+  return `<span class="count-badge${chip ? " in-chip" : ""} ${done ? "complete" : "incomplete"}" role="img" aria-label="${esc(tip)}">${esc(text)}</span>`;
 }
 async function loadBadges(force = false) {
   if (BADGE_MODE === "off" || (!force && Date.now() - badgesAt < 5 * 60 * 1000)) return;

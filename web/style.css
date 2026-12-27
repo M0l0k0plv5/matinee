@@ -166,6 +166,10 @@ body.with-nowbar .home .rows { --bar-room: var(--nowbar-room);
 /* the buttons at the top of a start (a part's sections): as many lines as they need, all of them in
    view, not a strip running off the screen's edge; up and down go from line to line */
 .libs .chips { flex-wrap: wrap; row-gap: var(--sp-3); padding-top: var(--sp-2); padding-bottom: var(--sp-2); }
+/* a show's seasons the same, each on one line with its count: many of them were squeezed into tall blobs, the last ones
+   off the screen */
+.detail > .chips { flex-wrap: wrap; row-gap: var(--sp-3); }
+.chips .chip { white-space: nowrap; }
 .chip.lib svg { width: 1.1em; height: 1.1em; }
 .chip.lib svg:not(.logo) { fill: currentColor; } /* light on the glass, dark on the chosen one: as its words */
 .chip.lib svg.logo { width: 1.4em; height: 1em; margin: 0; }

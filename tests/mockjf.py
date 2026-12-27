@@ -557,8 +557,9 @@ class MockHandler(BaseHTTPRequestHandler):
             return self.send_json(lib.view(mt.group(1), full=True))
         missing = q.get("isMissing") != ["false"]
         if p == "/Shows/s1/Seasons":
-            return self.send_json({"Items": [lib.view(s) for s in ("se0", "se1", "se2", "se3") if s in lib.items
-                                             and (missing or lib.items[s].get("LocationType") != "Virtual")]})
+            return self.send_json({"Items": [lib.view(s["Id"]) for s in sorted((x for x in lib.items.values() if x["Type"] == "Season"),
+                                                                              key=lambda x: x["IndexNumber"])
+                                             if missing or s.get("LocationType") != "Virtual"]})
         if p == "/Shows/s1/Episodes":
             eps = [e for e in lib.series_order if missing or lib.items[e].get("LocationType") != "Virtual"]
             if "startItemId" in q:

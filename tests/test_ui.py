@@ -136,7 +136,8 @@ class UiBase(unittest.TestCase):
         """Until nothing on the page moves any more, seen twice, two frames apart (a glide over may start another): a
         pause of a set length is too short on a busy machine, and a place measured on the way is not where it ends."""
         wait_for(lambda: self.b.js("""(async () => {
-            const rest = () => document.getAnimations().every((a) => a.playState !== 'running' || a.effect.getTiming().iterations === Infinity);
+            // but for what goes round without end, and the big picture's slow drift behind a detail page
+            const rest = () => document.getAnimations().every((a) => a.playState !== 'running' || a.effect.getTiming().iterations === Infinity || a.animationName === 'drift');
             const frames = () => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
             await frames();
             if (!rest()) return false;
@@ -902,6 +903,42 @@ class UiTest(UiBase):
         self.assertIn("2 Seasons", self.b.js("document.querySelector('.hero').textContent"), "those in the library")
         self.b.js("loadEpisodes('s1', 'se3')")
         self.b.wait_js("document.querySelectorAll('#episodes .card.missing').length === 2", msg="its episodes, all missing")
+
+    def test_many_seasons_stand_in_lines(self):
+        """More seasons than fit in one line: each button on one line with its count, all of them on the screen and
+        reached with the arrow keys (they were squeezed into tall blobs, the last ones off the screen's edge)."""
+        lib = self.mock.lib
+        for n in range(3, 25):
+            lib.items[f"se{n}"] = {"Id": f"se{n}", "Name": f"Season {n}", "Type": "Season", "SeriesId": "s1", "IndexNumber": n}
+            lib.userdata[f"se{n}"] = dict(lib.userdata["se1"])
+        self.list_row("s1")
+        self.b.key("Enter")
+        self.b.wait_js("document.querySelectorAll('#episodes .card').length === 4", msg="episodes loaded")
+        self.b.js("document.querySelectorAll('.detail > .chips .chip:not(:has(.count-badge))')"
+                  ".forEach((c) => c.insertAdjacentHTML('beforeend', countBadge([10, 12], true)))")
+        self.at_rest()
+        chips = self.b.js("""[...document.querySelectorAll('.detail > .chips .chip')].map((c) => {
+            const r = c.getBoundingClientRect(); return [r.left, r.right, r.height]; })""")
+        self.assertEqual(len(chips), 24)
+        width, one = self.b.js("[innerWidth, parseFloat(getComputedStyle($('.chip')).fontSize)]")
+        self.assertLess(max(h for _, _, h in chips), 2.6 * one, "one line of text in each")
+        self.assertGreaterEqual(min(left for left, _, _ in chips), 0)
+        self.assertLessEqual(max(right for _, right, _ in chips), width, "none off the screen")
+        self.b.js("focusEl($('[data-k=season-se1]'))")
+        self.b.key("ArrowDown")
+        second = self.focus()
+        self.assertTrue(second.startswith("season-"), f"down to the second line of them: {second}")
+        self.b.key("ArrowUp")
+        self.assertEqual(self.focus(), "season-se1", "and back")
+
+    def test_the_count_on_a_season_brings_no_box(self):
+        """With the mouse over the count at a season or a show, the browser put its own black box over the page: what
+        the count means is told to assistive technology alone."""
+        self.list_row("s1")
+        self.b.key("Enter")
+        self.b.wait_js("$('.chip .count-badge.incomplete')", msg="the seasons with their counts")
+        self.assertEqual(self.b.js("[...document.querySelectorAll('.count-badge[title]')].length"), 0)
+        self.assertIn("missing", self.b.js("$('.chip .count-badge.incomplete').getAttribute('aria-label')"))
 
     def test_missing_episodes_and_complete_seasons(self):
         self.list_row("s1")
