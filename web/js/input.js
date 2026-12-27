@@ -296,6 +296,7 @@ document.addEventListener("mousemove", (e) => {
 function fullTitle(el) {
   if (!(el instanceof HTMLElement) || el.title || el.children.length || el.matches(".overview, .ep-overview")) return;
   if (el.scrollWidth <= el.clientWidth + 1 && el.scrollHeight <= el.clientHeight + 1) return;
+  if (getComputedStyle(el).overflow === "visible") return; // nothing is cut: its letters only stand out of a low line
   const text = el.textContent.trim();
   if (text) el.title = text;
 }

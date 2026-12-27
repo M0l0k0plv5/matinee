@@ -2149,6 +2149,12 @@ class UiTest(UiBase):
         self.assertEqual(self.b.js("$('[data-k=resume-1] .label').title"), long, "a cut title shows all of itself")
         self.mouse("mouseMoved", "[data-k=resume-0] .label")
         self.assertEqual(self.b.js("$('[data-k=resume-0] .label').title"), "", "one that fits: nothing besides")
+        self.b.js("""document.body.insertAdjacentHTML('beforeend', `<div id="low" style="position: fixed; z-index: 99; top: 0; left: 0;
+            font-size: 60px; line-height: 0.8; background: #000">Whole</div>`)""")
+        self.assertTrue(self.b.js("$('#low').scrollHeight > $('#low').clientHeight + 1"), "its letters stand out of the line")
+        self.mouse("mouseMoved", "#low")
+        self.assertEqual(self.b.js("$('#low').title"), "", "a title in a low line is not cut: nothing besides")
+        self.b.js("$('#low').remove()")
         for kind in ("overview", "ep-overview"):
             self.b.js("""document.body.insertAdjacentHTML('beforeend', `<div id="cut" class="%s" style="position: fixed; z-index: 99;
                 top: 0; left: 0; width: 300px; background: #000">${'Word '.repeat(200)}</div>`)""" % kind)
