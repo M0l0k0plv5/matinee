@@ -9,7 +9,8 @@ import time
 from contextlib import contextmanager
 
 from . import core
-from .core import (COMMIT, CONF_FILE, device_name, EARLY_FILE, file_lock, HIDDEN_FILE, read_conf, state, SYNC_FILE,
+from .core import (COMMIT, CONF_FILE, device_name, EARLY_FILE, file_lock, HIDDEN_FILE, read_conf, save_state,
+    state, SYNC_FILE,
     TRACKS_FILE, VERSION, write_private)
 from .jellyfin_api import jf, log_net, ready
 from .playback import EARLY_KEEP

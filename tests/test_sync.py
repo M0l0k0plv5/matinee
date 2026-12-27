@@ -209,6 +209,7 @@ class PhoneListsGoneTest(unittest.TestCase):
             self.assertEqual(mock.display_prefs[there]["SortBy"], "SortName", "the rest as it was")
             asked = lambda: sum("/DisplayPreferences/kino-remote" in r for r in mock.requests)
             before = asked()
+            wait_for(lambda: "phone_lists_gone" in (c.conf / "state.json").read_text(), timeout=5, msg="kept for the next start")
             self.assertNotIn("phoneremote", {k.lower() for k in c.request("/settings")[1]}, "the old setting: nothing")
             self.assertEqual(c.request("/settings", {"phoneremote": "on"})[0], 400, "nor can it be set")
             time.sleep(1.5)
