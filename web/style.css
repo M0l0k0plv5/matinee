@@ -121,6 +121,8 @@ body.with-nowbar .home .rows { --bar-room: var(--nowbar-room);
   /* a dark track with an edge, so the white bar shows on light pictures too */
   background: var(--scrim-55); box-shadow: var(--shadow-bar); }
 .progress i { display: block; height: 100%; background: var(--accent); } /* how far: in Matinee's sage */
+/* what stands at a picture's foot (a length, LIVE, a show's count of episodes) goes up above the bar, which ran across it */
+.card .art:has(> .progress) > :is(.badge.time, .count-badge) { bottom: calc(2 * var(--sp-2) + 0.3rem); }
 .badge { position: absolute; top: var(--sp-2); right: var(--sp-2); background: var(--scrim-60); border-radius: var(--r-pill); padding: var(--sp-1) var(--sp-2); font-size: var(--t-caption2); font-weight: var(--w-semibold); }
 .fav { position: absolute; top: var(--sp-2); left: var(--sp-2); width: 1.6rem; height: 1.6rem; border-radius: var(--r-round); background: var(--scrim-55);
   display: grid; place-items: center; }

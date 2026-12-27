@@ -22,6 +22,15 @@
     const r = e.getBoundingClientRect();
     if (r.right > innerWidth + 1 && !e.closest(".strip, .rows-track, .tabbar")) out.push(["off-screen", path(e), txt]);
   }
+  // the marks on a tile's picture (its length, LIVE, how far, a show's count, a heart, a tick): none over another
+  for (const art of document.querySelectorAll(".card .art")) {
+    const marks = [...art.querySelectorAll(":scope > :is(.badge, .count-badge, .progress, .fav, .watched, .dl)")].filter(vis).map((e) => [e, e.getBoundingClientRect()]);
+    marks.forEach(([a, p], i) => marks.slice(i + 1).forEach(([b, q]) => {
+      if (p.left < q.right && q.left < p.right && p.top < q.bottom && q.top < p.bottom) out.push(["marks-overlap", path(a), name(b), art.textContent.trim().slice(0, 30)]);
+    }));
+  }
+  // the browser's own box over the page, once the mouse rests there
+  for (const e of document.querySelectorAll("[title]")) out.push(["browser-box", path(e), e.title.slice(0, 30)]);
   for (const img of document.querySelectorAll("img")) if (vis(img) && img.complete && img.naturalWidth === 0) out.push(["broken-img", path(img), img.src.slice(0, 80)]);
   return out;
 })()
