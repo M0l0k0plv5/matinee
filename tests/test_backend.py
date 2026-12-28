@@ -271,6 +271,32 @@ class AnotherPersonTest(unittest.TestCase):
             b.stop()
             mock.stop()
 
+    def test_another_user_in_the_settings_finds_nothing_of_the_one_before(self):
+        """Settings → Jellyfin as someone else: the one before's settings and sign-ins (music, books, podcasts) go,
+        here and from what is synced with the new one's account; the device's own settings and the language stay."""
+        mock = MockJellyfin().start()
+        away = {"server": "http://127.0.0.1:9"}
+        b = Backend(mock.url, env={"KINO_SYNC_EVERY": "1"},
+                    conf={"weather": {"name": "Town", "lat": 1.0, "lon": 2.0}, "screensaver": "off", "effects": "light",
+                          "navidrome": {**away, "username": "lee"}, "audiobookshelf": dict(away),
+                          "podfetch": {**away, "username": "lee"}})
+        for name in ("navidrome", "audiobookshelf", "podfetch"):
+            (b.conf / f"{name}.json").write_text('{"token": "x", "salt": "x", "password": "x"}')
+        b.start()
+        try:
+            mock.accounts["robin"] = "Same-Everywhere-7"  # invented
+            mock.user_ids["robin"] = "0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f"
+            self.assertEqual(b.request("/jellyfin/setup", {"server": mock.url, "username": "robin",
+                                                           "password": "Same-Everywhere-7"})[0], 200)
+            conf = json.loads((b.conf / "config.json").read_text())
+            for name in ("weather", "screensaver", "navidrome", "audiobookshelf", "podfetch"):
+                self.assertNotIn(name, conf)
+                self.assertFalse((b.conf / f"{name}.json").exists(), name)
+            self.assertEqual((conf["effects"], conf["language"], conf["username"]), ("light", "en", "robin"))
+        finally:
+            b.stop()
+            mock.stop()
+
     def test_the_same_user_again_keeps_everything(self):
         mock = MockJellyfin().start()
         b = Backend(mock.url).start()

@@ -180,8 +180,8 @@ def conf_changing(along=None):
 
 def forget_person():
     """Another Jellyfin user signed in on this device: what was the one before's goes (the channel watched last, what
-    was hidden, the track choices, the reports not sent yet), or the first sync would give it all to the new one; the
-    servers set up and the settings stay, as the device's."""
+    was hidden, the track choices, the reports not sent yet, the settings of the person), or the first sync would give
+    it all to the new one; the device's own settings and the language stay. Their sign-ins: forget_services."""
     held = syncing.sync.lock.acquire(timeout=10)  # a sync under way finishes first (never waited for for ever: login_lock)
     try:
         for path in (TV_FILE, HIDDEN_FILE, TRACKS_FILE, EARLY_FILE, SYNC_FILE, PENDING_FILE):
@@ -191,6 +191,14 @@ def forget_person():
         for path in (TV_FILE, HIDDEN_FILE):
             path.with_name(path.name + ".bak").unlink(missing_ok=True)
         syncing.sync.known = None
+        from . import account, preferences  # load after this module
+        try:
+            with conf_changing() as c:
+                for key in [k for k in c if preferences.synced_setting(k) and k not in account.KEEP_SIGNED_OUT]:
+                    del c[key]
+            preferences.take_synced_settings(c)
+        except OSError as e:  # the disk full: the rest goes all the same
+            log_failure("The settings of the user before stay", e)
     finally:
         if held:
             syncing.sync.lock.release()
@@ -421,7 +429,8 @@ def setup_jellyfin(body):
         conf.update(server=url, username=user)
         state.update(token=token, user_id=user_id)
         login_error = None
-        if before[4] and str(state.get("user_id") or "").replace("-", "") != before[4].replace("-", ""):
+        another = bool(before[4]) and str(state.get("user_id") or "").replace("-", "") != before[4].replace("-", "")
+        if another:
             forget_person()  # someone else (Sign In Everywhere, another user in the settings)
             from . import tv  # loads after this module (see core's end)
             tv.own_forget()  # their library, not the one before's (also a new user of the same name)
@@ -438,6 +447,21 @@ def setup_jellyfin(body):
         with library.similar_lock:
             library.similar.update({k: v for k, v in library.load_similar().items() if k not in library.similar})
         ready.set()
+    if another:
+        forget_services(user)
+
+
+def forget_services(user):
+    """Another person signed in to Jellyfin: the one before's music, books and podcasts go from this device as well,
+    with what was kept of them here. What the new one has just signed in to (Sign In Everywhere, Jellyfin last) stays."""
+    for name in services.SERVICE_FILES:
+        kept = conf.get(name)
+        if not kept or str(kept.get("username") or "").casefold() == user.casefold():
+            continue
+        try:
+            services.configure_service({"service": name, "remove": True})
+        except OSError as e:
+            log_failure(f"{name} of the user before stays signed in", e)
 
 
 def log_failure(what, e):
