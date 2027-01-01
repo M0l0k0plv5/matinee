@@ -906,18 +906,20 @@ body:has(#view > .menu) #nowbar { display: none; }
 .less-motion body.busy::after, .less-motion #curtain .curtain-wait::before { animation-duration: var(--dur-spin) !important; animation-iteration-count: infinite !important; }
 
 /* The programme guide: the channels down the left, their programmes along the time (moved by --epg-x), a line at now */
-.epg { height: 100vh; display: flex; flex-direction: column; padding-top: var(--sp-14); box-sizing: border-box; --epg-ch: 13rem; }
+.epg { height: 100vh; display: flex; flex-direction: column; padding-top: var(--sp-14); box-sizing: border-box; --epg-ch: 13rem;
+  --epg-left: calc(var(--pad) + var(--epg-ch) + var(--sp-4)); } /* where the time begins: after the channel with its paddings */
 .epg > .kicker { margin: 0 var(--pad) var(--sp-2); } /* where a list page's is (.grid-page > .kicker) */
 .epg h1 { margin: 0 var(--pad) var(--sp-4); font-size: var(--t-title2); font-weight: var(--w-semibold); letter-spacing: var(--track-tight); } /* as a page's heading */
-.epg-head { position: relative; height: 2.2rem; margin-left: calc(var(--pad) + var(--epg-ch)); overflow: hidden; color: var(--muted); font-size: var(--t-callout); }
+.epg-head { position: relative; height: 2.2rem; margin-left: var(--epg-left); overflow: hidden; color: var(--muted); font-size: var(--t-callout); }
 .epg-head span { position: absolute; top: 0; }
 .epg-times { position: absolute; inset: 0; transform: translateX(var(--epg-x)); transition: transform var(--dur-glide-fast) var(--glide); }
 .epg-box { --fade-top: var(--sp-2); position: relative; flex: 1; overflow: hidden; margin-top: calc(-1 * var(--fade-top)); padding-top: var(--fade-top); /* as .home .rows */
   -webkit-mask-image: linear-gradient(to bottom, transparent, #000 var(--fade-top), #000 calc(100% - 2.5rem), transparent calc(100% - 0.5rem));
           mask-image: linear-gradient(to bottom, transparent, #000 var(--fade-top), #000 calc(100% - 2.5rem), transparent calc(100% - 0.5rem)); }
 .epg-track { position: relative; transition: transform var(--dur-glide-fast) var(--glide); }
-.epg-now { position: absolute; top: 0; bottom: 0; width: 2px; background: var(--live-ink); z-index: 1; pointer-events: none;
-  left: calc(var(--pad) + var(--epg-ch) + var(--now-x)); transform: translateX(var(--epg-x)); transition: transform var(--dur-glide-fast) var(--glide); }
+/* (the line under the programmes, their titles stay readable, and cut off where the channels' names begin) */
+.epg-now { position: absolute; top: 0; bottom: 0; left: var(--epg-left); right: 0; overflow: hidden; pointer-events: none; }
+.epg-now::before { content: ""; position: absolute; top: 0; bottom: 0; left: var(--now-x); width: 2px; background: var(--live-ink); transform: translateX(var(--epg-x)); transition: transform var(--dur-glide-fast) var(--glide); }
 .epg-row { display: flex; height: 4.4rem; }
 .epg-ch { flex: none; width: var(--epg-ch); padding-left: var(--pad); display: flex; align-items: center; box-sizing: content-box; padding-right: var(--sp-4); }
 .epg-ch img { max-width: 100%; max-height: 2.4rem; object-fit: contain; }
@@ -928,7 +930,9 @@ body:has(#view > .menu) #nowbar { display: none; }
   background: var(--fill-faint); outline: none; display: flex; flex-direction: column; justify-content: center; min-width: 0; }
 .epg-cell.now { background: var(--fill-raised); }
 .epg-cell:focus { background: var(--accent); color: var(--focus-ink); }
-.epg-cell b, .epg-cell small { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* (--cut: how much of the programme is out at the left; its title moves along to where it is still seen) */
+.epg-cell b, .epg-cell small { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  max-width: calc(100% - var(--cut, 0px)); transform: translateX(var(--cut, 0px)); transition: transform var(--dur-glide-fast) var(--glide); }
 .epg-cell b { font-weight: var(--w-semibold); font-size: var(--t-callout); }
 .epg-cell small { color: var(--muted); font-size: var(--t-caption); }
 .epg-cell:focus small { color: var(--focus-ink-muted); }

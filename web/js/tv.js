@@ -21,6 +21,12 @@ function epgScroll(el, smooth) {
   if (left < epg.x) epg.x = Math.max(0, left - 30 * EPG_PX);
   else if (left + width > epg.x + line) epg.x = left + width - line * 0.75;
   el.closest(".epg").style.setProperty("--epg-x", `${-epg.x}px`);
+  // a programme begun further left keeps its title in sight
+  for (const c of track.querySelectorAll(".epg-cell")) {
+    const from = ((c.dataset.start - epg.start) / 60) * EPG_PX, to = ((c.dataset.end - epg.start) / 60) * EPG_PX;
+    const cut = from < epg.x && to > epg.x ? `${epg.x - from}px` : "";
+    if (c.style.getPropertyValue("--cut") !== cut) c.style.setProperty("--cut", cut);
+  }
 }
 
 // Up and down in the guide: the programme of the channel above or below that runs at the time the focus is at

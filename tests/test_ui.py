@@ -4095,6 +4095,16 @@ class UiOwnChannelsTest(UiBase):
         self.b.wait_js("current.name === 'guide' && $('.epg-cell.now')", msg="the guide")
         self.assertEqual(self.b.js("[...document.querySelectorAll('.epg-cell')].filter((c) => +c.dataset.end <= +c.dataset.start).length"),
                          0, "no cell for a programme outside the guide's hours (invisible, it took the focus)")
+        line = "$('.epg-line').getBoundingClientRect().left"
+        self.assertLess(self.b.js(f"Math.abs($('.epg-now').getBoundingClientRect().left - {line})"), 1, "the time begins where the programmes do")
+        self.assertLess(self.b.js(f"Math.abs($('.epg-head').getBoundingClientRect().left - {line})"), 1, "and so do its hours")
+        self.b.js("(() => { const c = [...document.querySelectorAll('.epg-cell')]; const last = c.reduce((a, b) => (b.offsetLeft > a.offsetLeft ? b : a)); epg.x = last.offsetLeft - 100; focusEl(last, false); })()")
+        # (whatever is out at the left by a part has its title at the edge, not out there with its beginning, if there is room for one)
+        self.b.wait_js(f"""epg.x > 0 && Math.abs(new DOMMatrix(getComputedStyle($('.epg-line .epg-times')).transform).m41 + epg.x) < 1 && !$('.epg').getAnimations({{ subtree: true }}).length
+            && [...document.querySelectorAll('.epg-cell')].every((c) => {{
+            const r = c.getBoundingClientRect(), b = c.querySelector('b').getBoundingClientRect(), left = {line};
+            return r.right <= left + 60 || r.left >= left || b.left >= left; }})""", msg="titles of programmes begun before in sight")
+        self.assertEqual(self.b.js("getComputedStyle($('.epg-now')).overflow"), "hidden", "the line at now not over the channels' names")
         self.assertEqual(self.b.js("epg.channels.map((c) => c.name)"), ["Action", "Comedy", "Drama", "Movies of the 2010s"])
         self.assertRegex(self.b.js("epg.channels[0].items[0].jf"), r"^m\d+$", "each programme the film it is")
         self.b.key("Escape")
