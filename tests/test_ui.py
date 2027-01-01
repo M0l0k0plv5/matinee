@@ -4755,7 +4755,8 @@ class UiPodcastsTest(UiBase):
         self.assertEqual(self.texts(".podcast-detail .actions .btn"), ["Continue Listening", "Newest Episode", "Stop Following"])
         self.assertIn("News, Society & Culture", self.b.js("$('.podcast-detail .meta').textContent"), "its categories")
         self.assertEqual(self.texts(".podcast-detail .track .t"), ["Episode 2: Later", "Episode 1: First"], "the newest first")
-        self.assertEqual(self.texts(".podcast-detail .track .no"), ["October 20", "October 1"])
+        year = "" if time.localtime().tm_year == 2026 else ", 2026"  # the fake one's episodes: another year's say theirs
+        self.assertEqual(self.texts(".podcast-detail .track .no"), [f"October 20{year}", f"October 1{year}"])
         # a day with its year is wider: its column grows, no title runs into it, all start at the same edge
         self.b.js("$('.podcast-detail .track .no').textContent = 'September 16, 2025 (and more)'")
         edges = self.b.js("""[...document.querySelectorAll('.podcast-detail .track')].map((r) =>
